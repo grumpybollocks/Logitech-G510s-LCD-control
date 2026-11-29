@@ -24,6 +24,9 @@ import time
 from pathlib import Path
 
 from PyQt5.QtWidgets import (
+    QSizePolicy,
+    QColorDialog,
+    QStackedWidget,
     QApplication, QMainWindow, QTabWidget, QWidget, QVBoxLayout,
     QHBoxLayout, QGridLayout, QComboBox, QPushButton, QLabel,
     QMessageBox, QDialog, QLineEdit, QSpinBox, QFrame, QScrollArea,
@@ -103,114 +106,194 @@ LCD_HEIGHT = 43
 # g910_app.py for visual consistency across the two projects.
 STYLESHEET = """
 QWidget {
-    background-color: #17171a;
-    color: #e4e4e7;
-    font-family: sans-serif;
+    background-color: #0e0f13;
+    color: #e6e8ec;
+    font-family: "Inter", "Noto Sans", sans-serif;
+    font-size: 13px;
 }
-QTabWidget::pane {
-    border: 1px solid #2a2a30;
-    border-radius: 6px;
-    top: -1px;
+QToolTip {
+    background-color: #23262d;
+    color: #e6e8ec;
+    border: 1px solid #3a3f4a;
+    padding: 5px 7px;
 }
-QTabBar::tab {
-    background: #1e1e22;
-    border: 1px solid #2a2a30;
-    padding: 8px 18px;
-    margin-right: 2px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+QWidget#Card, QWidget#Hero {
+    background-color: #16181d;
+    border: 1px solid #23262d;
+    border-radius: 12px;
 }
-QTabBar::tab:selected {
-    background: #26262b;
-    border-bottom-color: #26262b;
-    color: white;
+QWidget#Card QWidget, QWidget#Hero QWidget {
+    background-color: transparent;
 }
-QPushButton {
-    background-color: #26262b;
-    border: 1px solid #34343a;
-    border-radius: 6px;
-    padding: 7px 10px;
-    text-align: left;
+QLabel { background-color: transparent; }
+QLabel#AppTitle {
+    font-size: 19px;
+    font-weight: 700;
 }
-QPushButton:hover {
-    background-color: #302f36;
-    border-color: #46454e;
-}
-QPushButton:checked {
-    background-color: #3a6cc4;
-    border-color: #5a8ce0;
-    color: white;
-}
-QPushButton#Primary {
-    background-color: #3a6cc4;
-    border-color: #5a8ce0;
-    color: white;
-    text-align: center;
-    font-weight: 600;
-    padding: 9px 10px;
-}
-QPushButton#Primary:hover {
-    background-color: #4a7cd4;
-    border-color: #6a9cf0;
-}
-QPushButton#PanelPrimary {
-    background-color: #3a6cc4;
-    border-color: #5a8ce0;
-    color: white;
-    text-align: center;
-    font-weight: 600;
+QLabel#AppSubtitle, QLabel#Status, QLabel#Hint {
+    color: #8b909a;
     font-size: 11px;
-    padding: 4px 8px;
-}
-QPushButton#PanelPrimary:hover {
-    background-color: #4a7cd4;
-    border-color: #6a9cf0;
-}
-QPushButton#PanelButton {
-    font-size: 11px;
-    padding: 4px 8px;
-    text-align: center;
 }
 QLabel#Title {
-    font-size: 15px;
-    font-weight: 600;
-    padding: 4px 2px 10px 2px;
+    color: #8b909a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 0 0 4px 0;
 }
-QWidget#Panel {
-    background-color: #1c1c20;
-    border: 1px solid #2a2a30;
+QLabel#Chip, QLabel#ChipOn, QLabel#ChipBad, QLabel#ChipAccent {
+    background-color: #16181d;
+    border: 1px solid #23262d;
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-size: 11px;
+    color: #8b909a;
+}
+QLabel#ChipOn { color: #4ade80; border-color: #1f4a30; }
+QLabel#ChipBad { color: #f87171; border-color: #5a2326; }
+QLabel#ChipAccent { color: #c4b5fd; border-color: #40327a; }
+QLabel#StatusBar {
+    color: #aab0bb;
+    font-size: 12px;
+    padding: 2px 4px;
+}
+QWidget#Card QPushButton, QWidget#Hero QPushButton, QDialog QPushButton, QPushButton {
+    background-color: #1e2128;
+    border: 1px solid #2c3038;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+QWidget#Card QPushButton:hover, QWidget#Hero QPushButton:hover, QPushButton:hover {
+    background-color: #272b33;
+    border-color: #3a3f4a;
+}
+QWidget#Card QPushButton:checked, QWidget#Hero QPushButton:checked, QPushButton:checked {
+    background-color: #7c5cff;
+    border-color: #9d85ff;
+    color: white;
+}
+QWidget#Card QPushButton#Primary, QPushButton#Primary {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #22b8ee);
+    border: none;
+    color: white;
+    font-weight: 600;
+    padding: 8px 12px;
+}
+QWidget#Card QPushButton#Primary:hover, QPushButton#Primary:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8d70ff, stop:1 #45c8f5);
+}
+QWidget#Card QPushButton#Danger, QWidget#Card QPushButton#LockOn, QPushButton#Danger, QPushButton#LockOn {
+    background-color: #e5484d;
+    border-color: #f2777b;
+    color: white;
+    font-weight: 600;
+}
+QWidget#Card QPushButton#Danger:hover, QPushButton#Danger:hover { background-color: #ee5a5f; }
+QWidget#Card QPushButton:disabled, QPushButton:disabled, QWidget#Card QPushButton#Danger:disabled {
+    background-color: #1a1d23;
+    border-color: #23262d;
+    color: #555a64;
+}
+QWidget#Card QPushButton#Quiet, QPushButton#Quiet {
+    background-color: transparent;
+    border-color: transparent;
+    color: #8b909a;
+    padding: 4px 6px;
+}
+QWidget#Card QPushButton#Quiet:hover, QPushButton#Quiet:hover {
+    color: #f87171;
+    background-color: #272b33;
+}
+QWidget#ProfileRow {
+    background-color: #1a1d23;
+    border: 1px solid #23262d;
     border-radius: 8px;
 }
-QFrame#Separator {
-    background-color: #2a2a30;
-    border: none;
-    max-width: 1px;
-    min-width: 1px;
+QFrame#Separator { background-color: #23262d; border: none; max-width: 1px; min-width: 1px; }
+QFrame#HSeparator { background-color: #23262d; border: none; max-height: 1px; min-height: 1px; }
+QSlider::groove:horizontal {
+    height: 4px;
+    background: #2c3038;
+    border-radius: 2px;
 }
-QLabel#Status {
-    color: #9a9aa2;
-    font-size: 11px;
-    padding-top: 4px;
+QSlider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #22b8ee);
+    border-radius: 2px;
 }
-QPushButton#Discreet {
-    background-color: transparent;
-    border: 1px solid #2a2a30;
-    color: #8a8a92;
-    font-size: 11px;
-    padding: 4px 6px;
-    text-align: center;
-}
-QPushButton#Discreet:hover {
-    background-color: #26262b;
-    color: #c0c0c6;
-    border-color: #3a3a42;
+QSlider::handle:horizontal {
+    background: #ffffff;
+    width: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
 }
 QLineEdit {
-    background-color: #1e1e22;
-    border: 1px solid #34343a;
-    border-radius: 4px;
-    padding: 5px;
+    background-color: #0e0f13;
+    border: 1px solid #2c3038;
+    border-radius: 8px;
+    padding: 6px 8px;
+    selection-background-color: #7c5cff;
 }
+QLineEdit:focus { border-color: #7c5cff; }
+QCheckBox { spacing: 7px; background-color: transparent; }
+QCheckBox::indicator {
+    width: 15px; height: 15px;
+    border: 1px solid #3a3f4a;
+    border-radius: 4px;
+    background-color: #0e0f13;
+}
+QCheckBox::indicator:checked { background-color: #7c5cff; border-color: #9d85ff; }
+QScrollArea { border: none; background-color: transparent; }
+QScrollBar:vertical { background: #16181d; width: 8px; margin: 0; border: none; }
+QScrollBar::handle:vertical { background: #3a3f4a; border-radius: 4px; min-height: 24px; }
+QScrollBar::handle:vertical:hover { background: #7c5cff; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: #16181d; }
+QWidget#Panel {
+    background-color: #16181d;
+    border: 1px solid #23262d;
+    border-radius: 12px;
+}
+QWidget#Panel QWidget { background-color: transparent; }
+QWidget#Panel QPushButton {
+    background-color: #1e2128;
+    border: 1px solid #2c3038;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+QWidget#Panel QPushButton:hover { background-color: #272b33; border-color: #3a3f4a; }
+QWidget#Panel QComboBox { background-color: #1e2128; }
+QWidget#Card QPushButton#PanelPrimary, QWidget#Panel QPushButton#PanelPrimary, QPushButton#PanelPrimary, QPushButton#saveAllBtn {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #22b8ee);
+    border: none;
+    color: white;
+    font-weight: 600;
+    padding: 8px 12px;
+}
+QWidget#Card QPushButton#PanelPrimary:hover, QWidget#Panel QPushButton#PanelPrimary:hover, QPushButton#PanelPrimary:hover, QPushButton#saveAllBtn:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8d70ff, stop:1 #45c8f5);
+}
+QPushButton#Segment {
+    padding: 6px 16px;
+    border-radius: 14px;
+    font-weight: 600;
+}
+QComboBox {
+    background-color: #1e2128;
+    border: 1px solid #2c3038;
+    border-radius: 8px;
+    padding: 5px 8px;
+}
+QComboBox:hover { border-color: #3a3f4a; }
+QComboBox::drop-down { border: none; width: 22px; }
+QComboBox QAbstractItemView {
+    background-color: #1e2128;
+    border: 1px solid #3a3f4a;
+    selection-background-color: #7c5cff;
+    outline: none;
+}
+QStatusBar { color: #aab0bb; font-size: 12px; }
+QStatusBar::item { border: none; }
+QLabel#MacroKey { color: #e6af3c; font-weight: 700; }
 """
 
 
@@ -319,6 +402,9 @@ def apply_backlight(rgb):
         (LED_DIR / "brightness").write_text(str(MAX_BRIGHTNESS))
     except PermissionError as e:
         return False, f"Permission denied writing to {LED_DIR} -- check the udev rule (99-g510-lcd.rules) is installed: {e}"
+    except OSError as e:
+        # Unplugged keyboard (or no g15 driver): the LED files don't exist.
+        return False, f"Couldn't reach the keyboard's backlight -- is the G510s plugged in? ({e})"
 
     write_defaults_script(rgb, MAX_BRIGHTNESS)
     return True, None
@@ -663,6 +749,21 @@ class MacroRecordDialog(QDialog):
         self.accept()
 
 
+def _card(title=None):
+    """A titled panel: returns (widget, its QVBoxLayout)."""
+    card = QWidget()
+    card.setObjectName("Card")
+    card.setAttribute(Qt.WA_StyledBackground, True)
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(14, 12, 14, 14)
+    layout.setSpacing(6)
+    if title:
+        label = QLabel(title.upper())
+        label.setObjectName("Title")
+        layout.addWidget(label)
+    return card, layout
+
+
 class KeyboardTab(QWidget):
     """Unified Backlight + G-Keys view: a real keyboard-shaped canvas
     (see g510_canvas.py) next to a control panel, same overall pattern
@@ -676,123 +777,126 @@ class KeyboardTab(QWidget):
     sync with the daemon/hardware, exactly like the old GKeysTab did."""
     def __init__(self):
         super().__init__()
-        # Real bug found by code review: this used to hardcode "M1"
-        # regardless of the real active profile on disk -- the same
-        # shallow-default bug class g510_macro_daemon.py's own
-        # profile-resume fix already eliminated on the daemon side (see
-        # write_active_profile()/main() there). If the GUI is (re)started
-        # while M2 or M3 is actually active (app relaunch, or recovery
-        # from a crash), this showed the wrong profile highlighted until
-        # the first poll_hardware_state() tick (~500ms later) self-
-        # corrected -- same read pattern poll_hardware_state() already
-        # uses below, just applied at startup too.
+        # The daemon's live profile, not a hardcoded M1: the app may be
+        # opened while M2 or M3 is active.
         try:
             live = active_profile_file().read_text().strip()
         except Exception:
             live = None
         self.current_profile = live if live in ("M1", "M2", "M3") else "M1"
 
-        root = QHBoxLayout()
+        root = QVBoxLayout()
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(12)
 
-        canvas_col = QVBoxLayout()
+        # ---- keyboard ----------------------------------------------
+        hero = QWidget()
+        hero.setObjectName("Hero")
+        hero.setAttribute(Qt.WA_StyledBackground, True)
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(12, 10, 12, 10)
+        hero_layout.setSpacing(6)
         self.canvas = g510_canvas.G510Canvas()
+        self.canvas.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         current_rgb = read_current_rgb()
         if current_rgb:
             self.canvas.set_board_color(QColor(*current_rgb))
         self.canvas.gkey_clicked.connect(self.open_key_dialog)
         self.canvas.mkey_clicked.connect(self.select_profile)
-        self.refresh_assigned_keys()
-        canvas_col.addWidget(self.canvas)
+        hero_layout.addWidget(self.canvas, 0, Qt.AlignHCenter)
+        hint = QLabel("Click a G-key to record a macro  \u2022  click M1/M2/M3 to switch profiles  \u2022  gold border = macro assigned")
+        hint.setObjectName("Hint")
+        hint.setAlignment(Qt.AlignCenter)
+        hero_layout.addWidget(hint)
+        root.addWidget(hero)
 
-        hint = QLabel("Click a G-key to record a macro  •  click M1/M2/M3 to switch profiles  •  gold border = macro assigned")
-        hint.setObjectName("Status")
-        canvas_col.addWidget(hint)
-        canvas_col.addStretch()
-        root.addLayout(canvas_col, stretch=1)
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
 
-        panel = QWidget()
-        panel.setObjectName("Panel")
-        panel.setFixedWidth(220)
-        panel_layout = QVBoxLayout()
-
-        title = QLabel("Backlight")
-        title.setObjectName("Title")
-        panel_layout.addWidget(title)
-
-        # Swatch-grid + hex-entry picker, matching the sibling G910
-        # app's own picker (direct request: "a colour picker like you
-        # did for g910") -- replaces the old plain dropdown. Doesn't
-        # apply anything by itself; sets self._pending_rgb, which the
-        # existing Apply/Set as Default buttons below act on, keeping
-        # G510s's own already-working live/persist distinction (G910's
-        # picker has no separate "default" concept to preserve).
+        # ---- backlight ---------------------------------------------
+        backlight, layout = _card("Backlight")
+        backlight.setFixedWidth(330)
         self._pending_rgb = current_rgb or next(iter(COLOR_RGB.values()))
-
-        panel_layout.addWidget(QLabel("Color"))
-        self.preview_swatch = QLabel()
-        self.preview_swatch.setFixedHeight(26)
-        self._set_preview_style(self._pending_rgb)
-        panel_layout.addWidget(self.preview_swatch)
-
-        panel_layout.addSpacing(6)
-        panel_layout.addWidget(QLabel("<b>Hex code</b>"))
         hex_row = QHBoxLayout()
+        hex_row.setSpacing(6)
+        self.preview_swatch = QPushButton()
+        self.preview_swatch.setFixedSize(32, 32)
+        self.preview_swatch.setCursor(Qt.PointingHandCursor)
+        self.preview_swatch.setToolTip("Open the colour picker")
+        self.preview_swatch.clicked.connect(self.on_pick_color)
+        self._set_preview_style(self._pending_rgb)
+        hex_row.addWidget(self.preview_swatch)
         self.hex_edit = QLineEdit()
-        self.hex_edit.setPlaceholderText("8000ff")
-        self.hex_edit.setToolTip("6-digit hex color, no # needed")
+        self.hex_edit.setPlaceholderText("hex, e.g. 8000ff")
+        self.hex_edit.setMaxLength(7)
         self.hex_edit.returnPressed.connect(self.on_apply_hex)
-        hex_apply_btn = QPushButton("Apply")
-        hex_apply_btn.setToolTip("Preview this hex color on the canvas (click the big Apply button below to send it to the keyboard)")
-        hex_apply_btn.setObjectName("PanelPrimary")
+        hex_row.addWidget(self.hex_edit, 1)
+        hex_apply_btn = QPushButton("Use")
+        hex_apply_btn.setToolTip("Choose this hex colour (Apply sends it to the keyboard)")
         hex_apply_btn.clicked.connect(self.on_apply_hex)
-        hex_row.addWidget(self.hex_edit)
         hex_row.addWidget(hex_apply_btn)
-        panel_layout.addLayout(hex_row)
+        layout.addLayout(hex_row)
 
-        panel_layout.addSpacing(8)
-        panel_layout.addWidget(QLabel("Presets"))
-        swatch_grid = QGridLayout()
-        swatch_grid.setSpacing(4)
-        for i, (name, rgb) in enumerate(COLOR_RGB.items()):
+        layout.addSpacing(4)
+        swatch_row = QHBoxLayout()
+        swatch_row.setSpacing(5)
+        for name, rgb in COLOR_RGB.items():
             swatch_btn = QPushButton()
             swatch_btn.setToolTip(name)
-            swatch_btn.setFixedSize(28, 28)
+            swatch_btn.setFixedSize(28, 24)
+            swatch_btn.setCursor(Qt.PointingHandCursor)
             hexval = "#%02x%02x%02x" % rgb
             swatch_btn.setStyleSheet(
-                f"background-color: {hexval}; border: 1px solid #34343a; border-radius: 4px;"
-            )
+                f"QPushButton {{ background-color: {hexval}; border: 1px solid #2c3038; border-radius: 6px; }}"
+                f"QPushButton:hover {{ border: 2px solid #ffffff; }}")
             swatch_btn.clicked.connect(lambda _, c=rgb: self.set_pending_color(c))
-            swatch_grid.addWidget(swatch_btn, i // 3, i % 3)
-        swatch_row = QHBoxLayout()
+            swatch_row.addWidget(swatch_btn)
         swatch_row.addStretch()
-        swatch_row.addLayout(swatch_grid)
-        swatch_row.addStretch()
-        panel_layout.addLayout(swatch_row)
-        panel_layout.addSpacing(4)
+        layout.addLayout(swatch_row)
+        layout.addSpacing(4)
 
+        action_row = QHBoxLayout()
+        action_row.setSpacing(6)
         apply_btn = QPushButton("Apply")
-        apply_btn.setToolTip("Send this color to the keyboard right now, and make it the boot default")
         apply_btn.setObjectName("PanelPrimary")
+        apply_btn.setToolTip("Sends the chosen colour to the keyboard and keeps it for the next boot")
         apply_btn.clicked.connect(self.on_apply)
-        panel_layout.addWidget(apply_btn)
+        action_row.addWidget(apply_btn, 1)
         set_default_btn = QPushButton("Set as Default")
-        set_default_btn.setToolTip("Save this color as the boot default WITHOUT changing the keyboard's live color right now")
-        set_default_btn.setObjectName("PanelButton")
+        set_default_btn.setToolTip("Keeps the chosen colour for the next boot without changing the keyboard now")
         set_default_btn.clicked.connect(self.on_set_as_default)
-        panel_layout.addWidget(set_default_btn)
+        action_row.addWidget(set_default_btn)
+        layout.addLayout(action_row)
+        note = QLabel("The G510s has one backlight colour for the whole board.")
+        note.setObjectName("Hint")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addStretch()
+        cards.addWidget(backlight)
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setObjectName("Separator")
-        panel_layout.addSpacing(10)
-        panel_layout.addWidget(sep)
-        panel_layout.addSpacing(10)
+        # ---- macros in this profile --------------------------------
+        macros_card, mlayout = _card("Macros")
+        self.macros_title = macros_card.findChild(QLabel)
+        self.macro_list_layout = QVBoxLayout()
+        self.macro_list_layout.setSpacing(3)
+        self.macro_list_layout.setContentsMargins(0, 0, 4, 0)
+        container = QWidget()
+        container.setLayout(self.macro_list_layout)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumHeight(110)
+        scroll.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
+        scroll.setWidget(container)
+        mlayout.addWidget(scroll, 1)
+        cards.addWidget(macros_card, 1)
 
-        service_label = QLabel("Service Control")
-        service_label.setObjectName("Status")
-        panel_layout.addWidget(service_label)
+        # ---- services ----------------------------------------------
+        service_card, slayout = _card("Background services")
+        service_card.setFixedWidth(250)
         service_row = QHBoxLayout()
-        service_row.setSpacing(4)
+        service_row.setSpacing(5)
         service_tooltips = {
             "start": "Start all 3 G510 services (LCD stats, buttons, macros) if they aren't running",
             "stop": "Stop all 3 G510 services -- the LCD, buttons, and macros will stop responding",
@@ -800,40 +904,81 @@ class KeyboardTab(QWidget):
         }
         for label, action in (("Start", "start"), ("Stop", "stop"), ("Restart", "restart")):
             btn = QPushButton(label)
-            btn.setObjectName("Discreet")
             btn.setToolTip(service_tooltips[action])
             btn.clicked.connect(lambda _, a=action: self.on_service_action(a))
             service_row.addWidget(btn)
-        panel_layout.addLayout(service_row)
+        slayout.addLayout(service_row)
+        service_note = QLabel("The LCD screens, the L-buttons and the G-key macros each run as a small "
+                              "background service. Restart them if the screen or the macros stop responding.")
+        service_note.setObjectName("Hint")
+        service_note.setWordWrap(True)
+        slayout.addWidget(service_note)
+        slayout.addStretch()
+        cards.addWidget(service_card)
 
-        panel_layout.addStretch()
-        panel.setLayout(panel_layout)
-        root.addWidget(panel)
-
+        root.addLayout(cards)
         self.setLayout(root)
+        self.refresh_assigned_keys()
 
-        # Physical M1/M2/M3 presses and the MR LED are hardware/daemon
-        # state this GUI doesn't own -- poll and reflect them, same
-        # pattern as the old GKeysTab's profile poll timer.
         self.poll_timer = QTimer(self)
         self.poll_timer.timeout.connect(self.poll_hardware_state)
         self.poll_timer.start(500)
 
-        # Live-mirrors whatever's actually showing on the physical LCD
-        # into the canvas's LCD cell. Separate, much slower timer than
-        # poll_hardware_state above -- this one shells out to the real
-        # C binary each tick (render_preview()), so 500ms would mean 2
-        # subprocess spawns/sec for a screen that doesn't need to be
-        # that responsive; 2s roughly matches the real stats refresh
-        # cadence (see G510_README.md) instead.
         self.lcd_mirror_timer = QTimer(self)
         self.lcd_mirror_timer.timeout.connect(self.refresh_lcd_mirror)
         self.lcd_mirror_timer.start(2000)
         self.refresh_lcd_mirror()  # don't wait 2s for the first frame
 
-    # (2026-11-10) Same pattern as CustomScreensTab: the mirror timer used to
-    # run forever, spawning the C binary every 2 s on the GUI thread even
-    # with this tab hidden -- ~43,000 renders/day for a GUI left open.
+    def on_pick_color(self):
+        """The full colour picker: chooses a colour, same as a preset
+        or a typed hex; Apply is still what sends it."""
+        color = QColorDialog.getColor(QColor(*self._pending_rgb), self, "Pick a colour")
+        if color.isValid():
+            self.hex_edit.setText(color.name()[1:])
+            self.set_pending_color((color.red(), color.green(), color.blue()))
+
+    def _refresh_macro_list(self):
+        """What every G-key does in the current profile, at a glance."""
+        while self.macro_list_layout.count():
+            item = self.macro_list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        macros = load_macros().get(self.current_profile, {})
+        self.macros_title.setText(f"MACROS IN {self.current_profile}")
+        if not macros:
+            empty = QLabel("No macros in this profile yet. Click a G-key on the keyboard above to record one.")
+            empty.setObjectName("Hint")
+            empty.setWordWrap(True)
+            self.macro_list_layout.addWidget(empty)
+        for gkey in sorted(macros, key=lambda k: int("".join(ch for ch in k if ch.isdigit()) or 0)):
+            entry = macros[gkey]
+            if isinstance(entry, dict) and entry.get("type") == "command":
+                what = "runs: " + str(entry.get("value", ""))
+            else:
+                value = entry.get("value", "") if isinstance(entry, dict) else str(entry)
+                presses = sum(1 for part in value.split() if part.endswith(":1"))
+                what = f"types {presses} key press{'es' if presses != 1 else ''}"
+            row = QWidget()
+            row.setObjectName("ProfileRow")
+            row.setAttribute(Qt.WA_StyledBackground, True)
+            row.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            line = QHBoxLayout(row)
+            line.setContentsMargins(10, 4, 4, 4)
+            line.setSpacing(8)
+            key_label = QLabel(gkey)
+            key_label.setObjectName("MacroKey")
+            key_label.setFixedWidth(34)
+            line.addWidget(key_label)
+            what_label = QLabel(what)
+            what_label.setToolTip(what)
+            what_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            line.addWidget(what_label, 1)
+            edit_btn = QPushButton("Edit")
+            edit_btn.clicked.connect(lambda _, g=gkey: self.open_key_dialog(g))
+            line.addWidget(edit_btn)
+            self.macro_list_layout.addWidget(row)
+        self.macro_list_layout.addStretch()
+
     def showEvent(self, event):
         super().showEvent(event)
         if not self.lcd_mirror_timer.isActive():
@@ -868,6 +1013,7 @@ class KeyboardTab(QWidget):
         without opening each key's dialog to check."""
         assigned = load_macros().get(self.current_profile, {}).keys()
         self.canvas.set_assigned_keys(assigned)
+        self._refresh_macro_list()
 
     def refresh_lcd_mirror(self):
         """Renders whatever screen is actually active right now
@@ -903,8 +1049,8 @@ class KeyboardTab(QWidget):
     def _set_preview_style(self, rgb):
         hexval = "#%02x%02x%02x" % rgb
         self.preview_swatch.setStyleSheet(
-            f"background-color: {hexval}; border: 1px solid #34343a; border-radius: 4px;"
-        )
+            f"QPushButton {{ background-color: {hexval}; border: 1px solid #3a3f4a; border-radius: 8px; }}"
+            f"QPushButton:hover {{ border: 2px solid #ffffff; }}")
 
     def set_pending_color(self, rgb):
         """Updates the preview swatch + what Apply/Set as Default will
@@ -1856,8 +2002,7 @@ class CustomScreensTab(QWidget):
             btn.setCheckable(True)
             btn.setToolTip("Edit the L1 clock screen (reference only)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
             btn.setStyleSheet(
-                "QPushButton { font-weight: bold; padding: 4px 12px; text-align: center; }"
-                "QPushButton:checked { background-color: #4a90d9; color: white; }"
+                "QPushButton { font-weight: bold; padding: 5px 14px; }"
             )
             btn.clicked.connect(lambda _, k=key: self.select_screen(k))
             screen_row.addWidget(btn)
@@ -1914,15 +2059,21 @@ class CustomScreensTab(QWidget):
         # window's true center. Adding that same half-width as a fixed
         # left margin here closes exactly half that gap -- real
         # geometry, not a guessed pixel count.
-        root.addSpacing(CUSTOM_SCREENS_PANEL_WIDTH // 2)
-        root.addLayout(canvas_col, stretch=1)
+        # (the preview is centred inside its own card now, no spacer needed)
+        hero = QWidget()
+        hero.setObjectName("Hero")
+        hero.setAttribute(Qt.WA_StyledBackground, True)
+        canvas_col.setContentsMargins(14, 12, 14, 12)
+        hero.setLayout(canvas_col)
+        root.addWidget(hero, 1)
 
         panel = QWidget()
         panel.setObjectName("Panel")
         panel.setFixedWidth(CUSTOM_SCREENS_PANEL_WIDTH)
+        panel.setAttribute(Qt.WA_StyledBackground, True)
         panel_layout = QVBoxLayout()
 
-        title = QLabel("Custom Screens")
+        title = QLabel("ADD TO THIS SCREEN")
         title.setObjectName("Title")
         panel_layout.addWidget(title)
 
@@ -2744,49 +2895,103 @@ class MainWindow(QMainWindow):
         self.keyboard_tab = KeyboardTab()
         self.custom_tab = CustomScreensTab()
 
-        tabs = QTabWidget()
-        tabs.addTab(self.keyboard_tab, "Backlight + G-Keys")
-        tabs.addTab(self.custom_tab, "Custom Screens")
-        self.setCentralWidget(tabs)
+        central = QWidget()
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(16, 12, 16, 6)
+        outer.setSpacing(12)
 
-        # Direct request: "make me a save button/feature o dont trust
-        # my settings will survive reboots" -- every individual action
-        # in this app (dragging an element, clicking Apply/Set as
-        # Default, recording a macro) already writes straight to disk
-        # immediately, so there was never actually a missing autosave
-        # path to add. What WAS missing is visible proof of that: this
-        # button re-saves everything explicitly, then reads each file
-        # straight back off disk and compares it against what's
-        # supposed to be there -- a real verification, not just "the
-        # write call didn't throw" -- and reports exactly what it
-        # confirmed (or, honestly, what failed) in the status bar. A
-        # QToolBar (not a wrapper around centralWidget()) so it's
-        # visible from every tab without disturbing anything that
-        # assumes centralWidget() is the QTabWidget itself.
-        toolbar = self.addToolBar("Save")
-        toolbar.setMovable(False)
-        # Direct report: "the 'save all settings now' button has a
-        # weird rectangle icon before it" -- the floppy-disk emoji
-        # (U+1F4BE) has no matching glyph in this system's font stack,
-        # so it rendered as a tofu box instead. Plain text avoids the
-        # font-coverage gamble entirely.
-        self.save_all_btn = QPushButton("Save All Settings Now")
+        header = QHBoxLayout()
+        header.setSpacing(8)
+        title = QLabel("G510s Control")
+        title.setObjectName("AppTitle")
+        header.addWidget(title)
+        subtitle = QLabel("Backlight, G-key macros and LCD screens")
+        subtitle.setObjectName("AppSubtitle")
+        header.addWidget(subtitle, 0, Qt.AlignBottom)
+        header.addSpacing(16)
+        self.pages = QStackedWidget()
+        self.page_buttons = []
+        for index, label in enumerate(("Keyboard", "LCD Screens")):
+            btn = QPushButton(label)
+            btn.setObjectName("Segment")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(lambda _, n=index: self.show_page(n))
+            header.addWidget(btn)
+            self.page_buttons.append(btn)
+        header.addStretch()
+        self.chip_keyboard = QLabel()
+        self.chip_service = QLabel()
+        self.chip_profile = QLabel()
+        self.chip_screen = QLabel()
+        for chip in (self.chip_keyboard, self.chip_service, self.chip_profile, self.chip_screen):
+            header.addWidget(chip)
+        self.save_all_btn = QPushButton("Save All")
         self.save_all_btn.setObjectName("saveAllBtn")
-        self.save_all_btn.setToolTip("Re-saves everything and verifies it round-trips through disk correctly -- everything already autosaves, this just confirms it")
+        self.save_all_btn.setToolTip("Re-saves every setting and checks it really is on disk")
         self.save_all_btn.clicked.connect(self.on_save_all)
-        toolbar.addWidget(self.save_all_btn)
+        header.addWidget(self.save_all_btn)
+        outer.addLayout(header)
+
+        self.pages.addWidget(self.keyboard_tab)
+        self.pages.addWidget(self.custom_tab)
+        outer.addWidget(self.pages, 1)
+        self.setCentralWidget(central)
+        self.show_page(0)
 
         self.status = QStatusBar()
+        self.status.setSizeGripEnabled(False)
         self.setStatusBar(self.status)
-        self.status.showMessage(
-            "Every change here already saves to disk immediately -- "
-            "use Save All Settings Now any time you want that verified."
-        )
+        self.status.showMessage("Every change saves to disk straight away. Save All re-checks that it did.")
 
-        # A hardcoded resize() goes stale the moment tab content's
-        # natural size differs (bit us on the sibling G910 app) --
-        # adjustSize() sizes the window to what's actually in it.
+        self._services_up = None
+        self._services_checked = 0.0
+        self.chip_timer = QTimer(self)
+        self.chip_timer.timeout.connect(self.refresh_chips)
+        self.chip_timer.start(1000)
+        self.refresh_chips()
+
         self.adjustSize()
+
+    def show_page(self, index):
+        self.pages.setCurrentIndex(index)
+        for n, btn in enumerate(self.page_buttons):
+            btn.setChecked(n == index)
+
+    @staticmethod
+    def _set_chip(chip, text, kind):
+        name = {"on": "ChipOn", "bad": "ChipBad", "accent": "ChipAccent"}.get(kind, "Chip")
+        if chip.text() != text:
+            chip.setText(text)
+        if chip.objectName() != name:
+            chip.setObjectName(name)
+            chip.style().unpolish(chip)
+            chip.style().polish(chip)
+
+    def refresh_chips(self):
+        """Live state at a glance: is the keyboard there, are the
+        background services up, which macro profile and LCD screen are
+        active."""
+        keyboard = LED_DIR.exists()
+        self._set_chip(self.chip_keyboard, "Keyboard connected" if keyboard else "Keyboard not found",
+                       "on" if keyboard else "bad")
+        now = time.monotonic()
+        if now - self._services_checked > 5.0:
+            self._services_checked = now
+            try:
+                out = subprocess.run(["systemctl", "--user", "is-active"] + ALL_SERVICES,
+                                     capture_output=True, text=True, timeout=3).stdout.split()
+                self._services_up = sum(1 for state in out if state == "active")
+            except (OSError, subprocess.SubprocessError):
+                self._services_up = None
+        up, total = self._services_up, len(ALL_SERVICES)
+        if up is not None:
+            text = "Services running" if up == total else "Services stopped" if up == 0 else f"{up} of {total} services running"
+            self._set_chip(self.chip_service, text, "on" if up == total else "bad")
+        self.chip_service.setVisible(up is not None)
+        self._set_chip(self.chip_profile, f"Profile {self.keyboard_tab.current_profile}", "accent")
+        screen = read_active_screen_num()
+        self._set_chip(self.chip_screen, "LCD: stats" if screen == 0 else f"LCD: L{screen}", "")
 
     def on_save_all(self):
         """Real disk round-trip verification, not a cosmetic no-op:

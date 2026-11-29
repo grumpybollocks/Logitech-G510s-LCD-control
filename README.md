@@ -9,7 +9,9 @@ G510s, properly working on Linux.** Logitech's own software is
 Windows-only and everything else out there is old, abandoned or
 half-broken, so this talks to the keyboard directly.
 
-![G510s Control app](docs/screenshots/g510s-control-v1.png)
+![G510s Control: keyboard page](docs/screenshots/g510s-control-keyboard.png)
+
+![G510s Control: LCD screen editor](docs/screenshots/g510s-control-screens.png)
 
 ## What you get
 
@@ -23,6 +25,10 @@ half-broken, so this talks to the keyboard directly.
   replug.
 - **G-key macros** (G1–G18) on three profiles (M1/M2/M3): recorded
   keystrokes or shell commands.
+- **One clear window** — the keyboard with its live LCD on top, and
+  cards underneath for the backlight, the macros in the current
+  profile and the background services. Status chips in the header show
+  at a glance whether the keyboard and services are up.
 - **Runs as your normal user** as three small background services,
   starts at login, and survives unplugging the keyboard or its headset.
 
