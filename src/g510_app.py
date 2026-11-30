@@ -2735,6 +2735,20 @@ class CustomScreensTab(QWidget):
         self.preview_canvas.set_data(scaled, elements, bounds)
 
 
+class RepairThread(QThread):
+    """Runs g510_doctor.repair() off the GUI thread (it waits on systemctl etc.)."""
+    finished_report = pyqtSignal(bool, str)
+
+    def run(self):
+        try:
+            import g510_doctor
+            done, checks = g510_doctor.repair()
+            text = ("Fixed:\n  " + "\n  ".join(done) + "\n\n" if done else "") + g510_doctor.report(checks)
+            self.finished_report.emit(not g510_doctor.problems(checks), text)
+        except Exception as e:
+            self.finished_report.emit(False, f"Repair could not run: {e!r}")
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -2776,6 +2790,15 @@ class MainWindow(QMainWindow):
         self.save_all_btn.clicked.connect(self.on_save_all)
         toolbar.addWidget(self.save_all_btn)
 
+        # (2026-11-30) Self-repair: checks every part that has broken before
+        # (src/g510_doctor.py), restarts our stopped services, says what's left.
+        # Costs nothing until clicked: the doctor is imported and run only then.
+        self.repair_btn = QPushButton("Repair")
+        self.repair_btn.setToolTip("Check the keyboard setup, fix what can be fixed, say what is left")
+        self.repair_btn.clicked.connect(self.on_repair)
+        toolbar.addWidget(self.repair_btn)
+        self._repair_thread = None
+
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.status.showMessage(
@@ -2787,6 +2810,20 @@ class MainWindow(QMainWindow):
         # natural size differs (bit us on the sibling G910 app) --
         # adjustSize() sizes the window to what's actually in it.
         self.adjustSize()
+
+    def on_repair(self):
+        self.repair_btn.setEnabled(False)
+        self.repair_btn.setText("Repairing...")
+        self._repair_thread = RepairThread()
+        self._repair_thread.finished_report.connect(self._repair_done)
+        self._repair_thread.start()
+
+    def _repair_done(self, ok, text):
+        self.repair_btn.setEnabled(True)
+        self.repair_btn.setText("Repair")
+        box = QMessageBox(QMessageBox.Information if ok else QMessageBox.Warning, "Repair", text, parent=self)
+        box.setStyleSheet("QLabel { font-family: monospace; }")
+        box.exec_()
 
     def on_save_all(self):
         """Real disk round-trip verification, not a cosmetic no-op:

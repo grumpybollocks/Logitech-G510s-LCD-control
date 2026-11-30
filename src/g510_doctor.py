@@ -4,15 +4,17 @@
 Checks every part of the G510 setup that has broken before and says, per line,
 what is wrong and how to fix it. Nothing here ever needs or uses root.
 
+  App "Repair" button            repair(): check, fix what can be fixed at user level
+                                 (start/restart our own user services), check again
   g510_doctor.py                 report only (exit 0 = all fine, 1 = something to do)
-  g510_doctor.py --fix           also fix what can be fixed at user level
-                                 (restart / start our own user services), then report again
   g510_doctor.py --after-update  run by g510-doctor.path the moment pacman changes
                                  the package database (and once at login): if a
                                  watched package changed, report and show ONE desktop
                                  notification when something is wrong. Changes nothing.
+Nothing of this runs while idle: the app imports it only on click, and the .path
+unit is watched by systemd itself (no process).
 
-Statuses: OK, FIX (doctor --fix can do it), ACTION (needs Alex: plug in,
+Statuses: OK, FIX (Repair can do it), ACTION (needs Alex: plug in,
 log in again, or a command as root -- the exact command is printed), INFO.
 Rule: every new kind of break gets a check here in the same PR as its fix.
 """
@@ -28,7 +30,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "g510-doctor"
-SERVICES = ["g510-lcd-stats", "g510-lcd-buttons", "g510-macro-daemon", "g510-media-fallback", "ydotool"]
+SERVICES = ["g510-lcd-stats", "g510-lcd-buttons", "g510-macro-daemon", "ydotool"]
 G510_IDS = ("046d:c22d", "046d:c22e")
 LEAK_MB = 200          # g510_lcd_stats is ~3-6 MB when healthy (g510-watch); the 2026 leak was +1 GB/h
 WATCHED = re.compile(r"^(plasma-workspace|kglobalacceld|plasma-browser-integration|linux\d*|linux-lts|"
@@ -40,7 +42,7 @@ class Check:
     def __init__(self, status, name, detail, fix=None, cmd=None):
         self.status, self.name, self.detail = status, name, detail
         self.fix = fix      # text for Alex
-        self.cmd = cmd      # user-level command --fix runs (FIX only)
+        self.cmd = cmd      # user-level command Repair runs (FIX only)
 
     def line(self):
         s = f"[{self.status:6}] {self.name}: {self.detail}"
@@ -146,9 +148,21 @@ class Doctor:
                 res.append(Check("ACTION", s, "not installed", "run ./install.sh from the project folder"))
                 continue
             res.append(Check("FIX", s, f"not running ({state or 'unknown'})",
-                             f"doctor --fix starts it; log: journalctl --user -u {unit} -n 50",
+                             f"Repair starts it; log: journalctl --user -u {unit} -n 50",
                              cmd=("systemctl", "--user", "enable", "--now", unit)))
         return res
+
+    def media_fallback(self):
+        """The Next/Previous fallback runs inside the macro daemon; its dbus-monitor
+        child is the sign it started (README Media Keys Fix #5)."""
+        pid = self.out("systemctl", "--user", "show", "-p", "MainPID", "--value", "g510-macro-daemon.service")
+        if not pid.isdigit() or pid == "0":
+            return None   # daemon down: the services check already says so
+        if self.run("pgrep", "-P", pid, "-x", "dbus-monitor")[0] == 0:
+            return Check("OK", "media fallback", "running in the macro service")
+        return Check("FIX", "media fallback", "not running (media Next/Previous may not skip)",
+                     "Repair restarts the macro service; log: journalctl --user -u g510-macro-daemon -n 50",
+                     cmd=("systemctl", "--user", "restart", "g510-macro-daemon.service"))
 
     def media(self):
         players = self.out("playerctl", "-l").split()
@@ -174,7 +188,7 @@ class Doctor:
         mb = int(m.group(1)) // 1024
         if mb > LEAK_MB:
             return Check("FIX", "LCD memory", f"g510_lcd_stats uses {mb} MB (healthy: under 10 MB)",
-                         "doctor --fix restarts it; please report it (memory leak)",
+                         "Repair restarts it; please report it (memory leak)",
                          cmd=("systemctl", "--user", "restart", "g510-lcd-stats.service"))
         return Check("OK", "LCD memory", f"{mb} MB")
 
@@ -196,6 +210,7 @@ class Doctor:
             res.append(self.lcd_node())
             res.append(self.stop_remap())
         res += self.services()
+        res.append(self.media_fallback())
         res.append(self.media())
         res.append(self.leak())
         res.append(self.old_package())
@@ -262,7 +277,7 @@ def after_update(doc, state=STATE_DIR, wait_lock=True, notify=None, sleep=time.s
         return "same-problems"
     nfile.write_text(sig)
     body = "\n".join(f"- {c.name}: {c.detail}" for c in bad[:5])
-    body += "\nClick 'G510 LCD - Doctor' on the Desktop (or run scripts/doctor.sh) to fix."
+    body += "\nOpen the G510 app and click Repair."
     (notify or _notify)(f"G510: {len(bad)} problem(s) after updating {', '.join(changed[:3])}", body)
     return "notified"
 
@@ -272,20 +287,22 @@ def _notify(title, body):
                    capture_output=True, timeout=10)
 
 
+def repair(doc=None, settle=2.0):
+    """The app's Repair button: check, fix user-level items, check again.
+    Returns (what was done, final checks)."""
+    doc = doc or Doctor()
+    done = doc.fix(doc.all())
+    if done:
+        time.sleep(settle)   # let restarted services come up before re-checking
+    return done, doc.all()
+
+
 def main(argv):
     doc = Doctor()
     if "--after-update" in argv:
         print(after_update(doc))
         return 0
     checks = doc.all()
-    if "--fix" in argv:
-        done = doc.fix(checks)
-        if done:
-            print("Fixed:\n  " + "\n  ".join(done) + "\n")
-            time.sleep(2)
-            checks = doc.all()
-        else:
-            print("Nothing the doctor can fix by itself.\n")
     print(report(checks))
     return 1 if problems(checks) else 0
 

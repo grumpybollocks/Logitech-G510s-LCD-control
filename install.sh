@@ -366,10 +366,21 @@ render_unit() {
     content=${content//\/usr\/lib\/g510-lcd\//$LIBDIR/}   # this installer's copy (see step 6)
     printf '%s\n' "${content//__PROJECT_DIR__/$esc}" > "$2"
 }
-for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback g510-doctor; do
+for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-doctor; do
     render_unit "services/$svc.service" ~/.config/systemd/user/"$svc.service"
 done
 render_unit services/g510-doctor.path ~/.config/systemd/user/g510-doctor.path
+# The media Next/Previous fallback now runs inside the macro daemon. Retire its
+# older stand-alone units BEFORE the daemon restarts, so two copies never act
+# on one key press (media-skip-fallback = hand-installed 2026-11-30, PR #21 unit).
+for old in media-skip-fallback g510-media-fallback; do
+    if [ -f ~/.config/systemd/user/$old.service ]; then
+        systemctl --user disable --now $old.service 2>/dev/null || true
+        rm -f ~/.config/systemd/user/$old.service
+        echo "  [ok]      removed the old stand-alone $old service"
+    fi
+done
+rm -f ~/.local/bin/media-skip-fallback
 systemctl --user daemon-reload
 systemctl --user enable --now ydotool.service || true   # starts properly once you're in 'input' (re-login)
 systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
@@ -378,20 +389,10 @@ systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-mac
 systemctl --user restart g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
 systemctl --user enable g510-backlight-restore.service
 systemctl --user start g510-backlight-restore.service || true   # colour now; again at every login
-# Media Next/Previous fallback (2026-11-30, G510_README.md Media Keys Fix #5).
-# Replaces the hand-installed copy from that day (~/.local/bin/media-skip-fallback)
-# so the two never both act on one key press.
-if [ -f ~/.config/systemd/user/media-skip-fallback.service ]; then
-    systemctl --user disable --now media-skip-fallback.service 2>/dev/null || true
-    rm -f ~/.config/systemd/user/media-skip-fallback.service ~/.local/bin/media-skip-fallback
-    systemctl --user daemon-reload
-    echo "  [ok]      replaced the old hand-installed media-skip-fallback helper"
-fi
-systemctl --user enable g510-media-fallback.service
-systemctl --user restart g510-media-fallback.service || true   # needs a desktop session; else starts at next login
 # G510 doctor (2026-11-30, docs/PLAN_DOCTOR.md): after every pacman update
-# (the .path unit) and at login (the .service) it checks the setup and shows ONE
-# notification if something broke. Notify only -- it never changes anything.
+# (the .path unit: systemd watches, 0 processes while idle) and once at login it
+# checks the setup and shows ONE notification if something broke. Notify only;
+# the app's Repair button does the fixing.
 systemctl --user enable g510-doctor.service
 systemctl --user enable --now g510-doctor.path
 
@@ -453,9 +454,9 @@ write_shortcut "G510 LCD - View Logs" "g510-lcd-view-logs" \
     "Watch live logs from the keyboard LCD screen and button services" \
     "$(term_cmd "$DIR/scripts/view-logs.sh")" "utilities-terminal"
 
-write_shortcut "G510 LCD - Doctor" "g510-lcd-doctor" \
-    "Check the keyboard setup, fix what can be fixed, say what is left" \
-    "$(term_cmd "$DIR/scripts/doctor.sh")" "help-browser"
+# (2026-11-30) the short-lived separate "G510 LCD - Doctor" launcher became the
+# app's Repair button -- remove it if an earlier run of this installer made it
+rm -f "$DESKTOP_DIR/G510 LCD - Doctor.desktop" ~/.local/share/applications/g510-lcd-doctor.desktop
 
 write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
     "Open the keyboard LCD project source and files" \
@@ -463,10 +464,9 @@ write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
 
 echo ""
 echo "=== Done ==="
-echo "Media Next/Previous: g510-media-fallback.service sends the skip itself when"
-echo "KDE drops it (e.g. Brave + YouTube Music on Plasma 6.8). Nothing to set in"
-echo "Brave -- see G510_README.md, Media Keys Fix #5."
-echo "Something broke later (e.g. after an update)? Click 'G510 LCD - Doctor'."
+echo "Media Next/Previous: the macro service sends the skip itself when KDE drops"
+echo "it (e.g. Brave + YouTube Music on Plasma 6.8) -- G510_README.md, Media Keys Fix #5."
+echo "Something broke later (e.g. after an update)? Open the app and click Repair."
 echo ""
 python3 -I "$DIR/src/g510_doctor.py" || true
 echo ""

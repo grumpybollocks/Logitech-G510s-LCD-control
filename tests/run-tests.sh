@@ -72,6 +72,13 @@ python3 -I ./test_doctor.py | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
 echo
 
+# The app's Repair button (offscreen, scratch HOME, fake doctor)
+echo "== test_repair_gui"
+QT_QPA_PLATFORM=offscreen python3 -I ./test_repair_gui.py 2>&1 \
+    | grep -v -e 'preview error' -e 'propagateSizeHints' -e 'QStandardPaths' | sed 's/^/  /'
+[ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
+echo
+
 # FanPilot sensors in the Custom Screens tab (real widgets, offscreen,
 # scratch HOME -- never touches your real g510-lcd data)
 echo "== test_fanpilot_gui"

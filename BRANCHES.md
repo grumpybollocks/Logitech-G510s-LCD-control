@@ -48,11 +48,12 @@ it's gone from GitHub now.
   keyboard (see G510_README.md, Current Status).
 - **`feat/media-key-fallback`** (2026-11-30) -- media Next/Previous
   stopped working for YouTube Music in Brave after the Plasma 6.8.2
-  update (KDE drops them). New `g510-media-fallback.service` sends the
-  skip itself when KDE doesn't; installed by `install.sh` and the
-  package. The same logic was hand-installed on the real keyboard's PC
-  first and confirmed working there. Draft PR; see G510_README.md, Media
-  Keys Fix #5.
+  update (KDE drops them). `g510_media_fallback.py` sends the skip
+  itself when KDE doesn't. Merged as PR #21; since PR #22 it runs inside
+  the macro service instead of its own. See G510_README.md, Media Keys Fix #5.
+- **`docs/plan-doctor`** (2026-11-30) -- the app's Repair button
+  (`g510_doctor.py`) + a notify-only check after every package update
+  (`g510-doctor.path`). PR #22; plan in docs/PLAN_DOCTOR.md.
 
 ## Historical / frozen branches (kept for reference, not deleted)
 

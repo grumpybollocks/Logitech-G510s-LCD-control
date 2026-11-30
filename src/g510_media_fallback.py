@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
-"""G510s media Next/Previous fallback (added 2026-11-30).
+"""G510s media Next/Previous fallback (added 2026-11-30; runs inside
+g510_macro_daemon since PR #22 -- no own process).
 
 Why: KDE routes the media keys to ONE MPRIS player. For a browser tab that is
 usually the "plasma-browser-integration" player. Twice now that player has
@@ -151,22 +151,35 @@ def find_devices(evdev):
     return devs
 
 
-def main():
+def start(log=print):
+    """Runs inside g510_macro_daemon (no own process/service: ~20 MB saved).
+    Two daemon threads; any failure here is logged and never touches the macros."""
+    fb = Fallback(log=lambda s: log(f"media fallback: {s}"))
+    for target, args in ((watch_bus, (fb,)), (watch_keys, (fb, log))):
+        threading.Thread(target=_guard, args=(target, args, log), daemon=True).start()
+
+
+def _guard(target, args, log):
+    try:
+        target(*args)
+    except Exception as e:  # never let the fallback take the macro daemon down
+        log(f"media fallback stopped: {e!r}")
+
+
+def watch_keys(fb, log):
     import evdev
-    fb = Fallback(log=lambda s: print(s, flush=True))
-    threading.Thread(target=watch_bus, args=(fb,), daemon=True).start()
     keys = {evdev.ecodes.KEY_NEXTSONG: "Next", evdev.ecodes.KEY_PREVIOUSSONG: "Previous"}
     said_waiting = False
     while True:
         devs = find_devices(evdev)
         if not devs:
             if not said_waiting:
-                print("waiting for the G510 (not plugged in, or not in the 'input' group)", flush=True)
+                log("media fallback: waiting for the G510 media keys")
                 said_waiting = True
             time.sleep(5)
             continue
         said_waiting = False
-        print("watching: " + ", ".join(d.path for d in devs), flush=True)
+        log("media fallback: watching " + ", ".join(d.path for d in devs))
         sel = selectors.DefaultSelector()
         for d in devs:
             sel.register(d, selectors.EVENT_READ)
@@ -186,7 +199,3 @@ def main():
                 except OSError:
                     pass
             time.sleep(2)
-
-
-if __name__ == "__main__":
-    main()

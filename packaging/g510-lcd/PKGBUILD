@@ -74,10 +74,6 @@ package() {
 #!/bin/sh
 exec /usr/bin/python3 /usr/lib/$pkgname/src/g510_app.py "\$@"
 EOF
-  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$pkgname-doctor" <<EOF
-#!/bin/sh
-exec /usr/bin/python3 -I /usr/lib/$pkgname/src/g510_doctor.py "\$@"
-EOF
 
   # __PROJECT_DIR__/src/... -> the fixed package path, keeping the same
   # /src segment this package's own layout still has (see the layout
@@ -87,15 +83,13 @@ EOF
   # `systemctl --global enable`); the other units stay opt-in per user
   install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
   ln -s ../g510-backlight-restore.service "$pkgdir/usr/lib/systemd/user/default.target.wants/g510-backlight-restore.service"
-  # media Next/Previous fallback: also on for every user (a fix, not a feature;
-  # it only reads the keyboard and does nothing unless KDE drops a skip)
-  install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
-  ln -s ../g510-media-fallback.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/g510-media-fallback.service"
   # doctor: notify-only check after every pacman update (.path) and at login
+  # (the media Next/Previous fallback runs inside the macro daemon, no unit)
+  install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
   ln -s ../g510-doctor.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/g510-doctor.service"
   ln -s ../g510-doctor.path "$pkgdir/usr/lib/systemd/user/default.target.wants/g510-doctor.path"
   install -Dm644 services/g510-doctor.path "$pkgdir/usr/lib/systemd/user/g510-doctor.path"
-  for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback g510-doctor; do
+  for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-doctor; do
     install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/$svc.service" < \
       <(sed "s|__PROJECT_DIR__|/usr/lib/$pkgname|g" "services/$svc.service")
   done

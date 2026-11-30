@@ -40,6 +40,7 @@ class Fake:
         self.players = {"brave.instance1": True}
         self.pkg = "plasma-workspace 6.8.2-1\nlinux618 6.18.1-1\nfirefox 140-1\n"
         self.old_pkg = False
+        self.fallback_child = True
         self.ran = []
         self.__dict__.update(kw)
 
@@ -67,6 +68,8 @@ class Fake:
             return 0, "\n".join(self.players)
         if a[0] == "busctl":
             return 0, "b true" if self.players[a[3].split(".", 3)[3]] else "b false"
+        if a[0] == "pgrep":
+            return (0, "999") if self.fallback_child else (1, "")
         if a == ("pacman", "-Q"):
             return 0, self.pkg
         if a == ("pacman", "-Q", "g510-lcd"):
@@ -114,13 +117,12 @@ cases = [
     ("LCD node missing", dict(files={k: v for k, v in Fake().files.items() if k != "/dev/g510-lcd"}),
      ("LCD device", "ACTION")),
     ("Stop->Play/Pause remap missing", dict(remap="E: ID_MODEL_ID=c22e\n"), ("Stop->Play/Pause", "ACTION")),
-    ("media fallback stopped", dict(active={**{s: "active" for s in d.SERVICES}, "g510-media-fallback": "inactive"}),
-     ("g510-media-fallback", "FIX")),
+    ("media fallback not running in the macro service", dict(fallback_child=False), ("media fallback", "FIX")),
     ("macro daemon failed", dict(active={**{s: "active" for s in d.SERVICES}, "g510-macro-daemon": "failed"}),
      ("g510-macro-daemon", "FIX")),
-    ("service never installed", dict(active={**{s: "active" for s in d.SERVICES}, "g510-media-fallback": "inactive"},
-                                     installed=set(d.SERVICES) - {"g510-media-fallback"}),
-     ("g510-media-fallback", "ACTION")),
+    ("service never installed", dict(active={**{s: "active" for s in d.SERVICES}, "g510-lcd-buttons": "inactive"},
+                                     installed=set(d.SERVICES) - {"g510-lcd-buttons"}),
+     ("g510-lcd-buttons", "ACTION")),
     ("LCD memory leak", dict(files={**Fake().files, "/proc/4242/status": "VmRSS:\t 900000 kB\n"}),
      ("LCD memory", "FIX")),
     ("old pacman package installed", dict(old_pkg=True), ("old package", "ACTION")),
@@ -158,6 +160,21 @@ check(fix_cmds == [("systemctl", "--user", "enable", "--now", "g510-macro-daemon
       f"--fix starts exactly the failed user service ({fix_cmds})")
 check(all(a[0] != "pacman" or a[1] == "-Q" for a in f.ran), "--fix never runs pacman except to read (-Q)")
 check(all("--user" in a for a in f.ran if a[0] == "systemctl"), "--fix only ever touches --user units")
+
+# 5b. repair(): fix, then re-check; a fallback that is down -> restart of the macro service.
+f = Fake(fallback_child=False)
+done, after = d.repair(f.doc(), settle=0)
+check(done == ["systemctl --user restart g510-macro-daemon.service -> ok"],
+      f"repair(): missing media fallback -> restarts the macro service ({done})")
+f = Fake()
+done, after = d.repair(f.doc(), settle=0)
+check(done == [] and d.problems(after) == [], "repair() on a healthy system does nothing")
+f = Fake(active={**{s: "active" for s in d.SERVICES}, "g510-macro-daemon": "failed"})
+f.ran.clear()
+d.repair(f.doc(), settle=0)
+check(not any(a[0] == "pgrep" for a in f.ran[:1]) and
+      ("systemctl", "--user", "enable", "--now", "g510-macro-daemon.service") in f.ran,
+      "repair(): failed macro service -> started")
 
 # 6. --after-update: first run, unchanged, changed+ok, changed+problem, same problem again.
 tmp = Path(tempfile.mkdtemp())

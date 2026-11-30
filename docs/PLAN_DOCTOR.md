@@ -83,3 +83,15 @@ Before step 1: answers to Unknowns 1-2. Before merging: Alex's one real click on
 - Stop point moved: the launcher only exists after an install, so (same as PR #21, which Alex asked to
   "merge it and install") it is merged + installed first and Alex's launcher click is the final check.
   Undo: `systemctl --user disable --now g510-doctor.path g510-doctor.service` + revert the merge.
+
+## Change 2 (Alex, 2026-11-30): "part of the main app, a button ... very lightweight, no useless code, we dont hog the system while idle"
+Measured idle cost before the change (6.3 days uptime): lcd-stats 3 MB / 176 s CPU, buttons 1 MB / 0 s,
+macro daemon 8 MB / 41 s, **media fallback 23 MB + 3 MB dbus-monitor** / 0 s (its own Python process).
+- Repair button in the app toolbar (every tab); the doctor is imported only on click, runs in a QThread.
+- Separate Desktop launcher + scripts/doctor.sh + the package's g510-lcd-doctor command: removed
+  (the installer deletes a launcher an earlier run made). CLI `--fix` removed (the button is the fixer).
+- Media fallback moved into the macro daemon (2 guarded threads): one process and ~20 MB less; the
+  installer retires the stand-alone units before restarting the daemon (no double skip). Doctor
+  checks it via the daemon's dbus-monitor child; Repair restarts the macro service if it's missing.
+- Kept: after-update `.path` unit (0 processes while idle) + one oneshot run at login.
+- Not changed (measured, negligible): the macro daemon's 0.2 s profile-file poll = 41 s CPU in 6 days.

@@ -163,5 +163,13 @@ check(ffb.calls == [("Next", ":1.90")],
       f"bus parser: Next call + its destination seen, PlayPause ignored ({ffb.calls})")
 check(ffb.meta == 1, f"bus parser: one Metadata change, PlaybackStatus ignored ({ffb.meta})")
 
+# 8. Runs inside the macro daemon: a crash in the fallback is logged, never raised.
+logs = []
+def broken(*a):
+    raise RuntimeError("no dbus")
+mf._guard(broken, (), logs.append)
+check(len(logs) == 1 and "no dbus" in logs[0], f"fallback crash is caught + logged, daemon unaffected ({logs})")
+check(not hasattr(mf, "main"), "no stand-alone entry point left (runs only inside the macro daemon)")
+
 print(f"media fallback: {'all passed' if not fails else str(fails) + ' FAILED'}")
 raise SystemExit(1 if fails else 0)

@@ -6,13 +6,16 @@ page (`README.md`), so it refers to itself as "this project"
 throughout. Start with **Current Status** below, then jump to a
 specific section as needed.
 
-## Something broke? Run the Doctor first
+## Something broke? Click Repair
 
-Click **"G510 LCD - Doctor"** on the Desktop (or run `scripts/doctor.sh`). It checks every part that has
-broken before (keyboard on USB with either ID, `hid_lg_g15` loaded and not blacklisted, `input` group,
-udev rule loaded, `/dev/g510-lcd`, the Stop->Play/Pause remap, all services, media players, LCD memory,
-a leftover old package), starts any of our user services that stopped, and prints the exact step for
-anything left (`[ACTION]` lines). It never uses root.
+Open the app and click **Repair** (toolbar, every tab). It checks every part that has broken before
+(keyboard on USB with either ID, `hid_lg_g15` loaded and not blacklisted, `input` group, udev rule
+loaded, `/dev/g510-lcd`, the Stop->Play/Pause remap, all services, the media fallback, media players,
+LCD memory, a leftover old package), starts/restarts any of our user services that need it, and shows
+the exact step for anything left (`[ACTION]` lines). It never uses root. From a terminal (e.g. over
+SSH) `python3 src/g510_doctor.py` prints the same report without changing anything.
+Idle cost: none. The app loads the doctor only on click; the after-update watch below is a systemd
+`.path` unit (systemd itself watches, no process of ours runs).
 
 It also runs by itself: `g510-doctor.path` fires the moment pacman installs or upgrades anything, and
 `g510-doctor.service` runs once at login. If a watched package changed (Plasma, KDE shortcuts,
@@ -109,7 +112,8 @@ Turns the Logitech G510s keyboard's built-in LCD into a live CPU/RAM/VRAM/TEMP d
 | `png-to-lcd.py` | PNG -> raw 1bpp bitmap converter, called by the GUI's "Import Image..." button |
 | `g510-lcd-stats.service` | systemd --user unit for the above |
 | `g510-lcd-buttons.service` | systemd --user unit for the above |
-| `g510_media_fallback.py` + `g510-media-fallback.service` | sends media Next/Previous itself when KDE drops them (see MEDIA KEYS FIX #5) |
+| `g510_media_fallback.py` | sends media Next/Previous itself when KDE drops them; runs inside the macro service (see MEDIA KEYS FIX #5) |
+| `g510_doctor.py` + `g510-doctor.path`/`.service` | the app's Repair button + the notify-only check after updates (see SOMETHING BROKE above) |
 | `99-g510-lcd.rules` | udev rules (see PERSISTENCE below) |
 | `fonts/lcd-label-8.fnt` | the label font, converted, actually used (see FONTS below) |
 | `fonts/source-ttf/FONT.otf` | the original label font `lcd-label-8.fnt` is converted FROM — committed to the repo. Its embedded metadata references an Adobe Typekit EULA rather than a free license; that's a knowingly accepted risk, not an oversight. install.sh/scripts/rebuild.sh convert it automatically now, no manual step needed. |
@@ -168,7 +172,7 @@ Three separate, unrelated problems were found and fixed on this exact keyboard. 
 2. Brave's native media-key support and the "Plasma Integration" browser extension (id `cimiefiiaegbelhefglklhhakcgmhkai`) were BOTH registering as MPRIS players for the same tab, so KDE's media-key router got confused about which one to actually control. Fixed by disabling that extension's media-control feature (its `active_bit` should read `false` in Brave's Preferences JSON if you ever need to check).
 3. The kernel driver, `hid_lg_g15`, is what actually reports all of this keyboard's keys correctly — do NOT blacklist it (an earlier attempt to "fix" flaky media keys by forcing hid-generic instead turned out to be unnecessary once #1 and #2 above were found; `hid_lg_g15` is also required for the Gaming Keys interface this LCD project's buttons depend on). Check `lsmod | grep hid_lg_g15` and `grep -rl lg_g15 /etc/modprobe.d/` (should be empty) if media keys or L1-L5 ever stop responding after a system change.
 4. **Direct report: "only next and back media buttons don't work"** (Play/Pause, Volume, and Mute all still fine). Root-caused via hard evidence, not guessed: captured raw evdev events directly on the keyboard's Consumer Control interface while the user pressed the keys -- `KEY_PLAYPAUSE` and `KEY_PREVIOUSSONG` both fired correctly, so the hwdb remap/kernel driver were never the problem. `kglobalaccel`'s `nextmedia`/`previousmedia` shortcuts were also confirmed correctly bound (`qdbus --literal org.kde.kglobalaccel /component/mediacontrol org.kde.kglobalaccel.Component.allShortcutInfos`), and a direct `playerctl next` call genuinely skipped the track -- so MPRIS `Next`/`Previous` worked fine when invoked directly too. The actual fault: Brave's `plasma-browser-integration` MPRIS registration had gone stale (its D-Bus name intermittently returned `ServiceUnknown` on a direct `Properties.Get` query even though `playerctl -l` still listed it), which broke media-key *routing* specifically for Next/Previous while Play/Pause and volume kept working through other paths. **Fix: refresh the browser tab/page** -- re-registers a clean MPRIS session. Confirmed by the user immediately after refreshing. Nothing in this project's own code was at fault.
-5. **Same report again, 2026-11-30, right after a Plasma 6.7.5 -> 6.8.2 update** (pacman log, same afternoon). Measured, not guessed: raw evdev showed `KEY_NEXTSONG`/`KEY_PREVIOUSSONG` arriving; a `dbus-monitor` watch showed KDE sending MPRIS `Play`/`Pause` to `plasma-browser-integration` but **no call at all** for Next/Previous. Reason: that player now reports `CanGoNext`/`CanGoPrevious` = `false` for YouTube Music in Brave, so KDE drops the press -- while Brave's own MPRIS player for the same tab says `true` and `playerctl -p brave.instanceNNN next` skips fine. (The extension's media control, turned off in fix #2, was back on.) Turning it off again would work, but the LCD's Media screen takes title/artist from that player (see Media Info below), and it can switch itself back on, so the lasting fix is in this project instead: **`src/g510_media_fallback.py`** (`g510-media-fallback.service`, installed and enabled by `install.sh`). It reads the keyboard's Next/Previous keys (no grab) and the session bus; if KDE sends no Next/Previous call within 0.4 s, or (Next only) sends it to `plasma-browser-integration` but no player's track changes within 2 s -- the stale case of fix #4 -- it sends the skip to the playing player that says it can. If it isn't sure, it does nothing, so a press never skips twice. Tests: `tests/test_media_fallback.py`. Log: `journalctl --user -u g510-media-fallback`.
+5. **Same report again, 2026-11-30, right after a Plasma 6.7.5 -> 6.8.2 update** (pacman log, same afternoon). Measured, not guessed: raw evdev showed `KEY_NEXTSONG`/`KEY_PREVIOUSSONG` arriving; a `dbus-monitor` watch showed KDE sending MPRIS `Play`/`Pause` to `plasma-browser-integration` but **no call at all** for Next/Previous. Reason: that player now reports `CanGoNext`/`CanGoPrevious` = `false` for YouTube Music in Brave, so KDE drops the press -- while Brave's own MPRIS player for the same tab says `true` and `playerctl -p brave.instanceNNN next` skips fine. (The extension's media control, turned off in fix #2, was back on.) Turning it off again would work, but the LCD's Media screen takes title/artist from that player (see Media Info below), and it can switch itself back on, so the lasting fix is in this project instead: **`src/g510_media_fallback.py`**, run as two threads inside the macro service (`g510_macro_daemon.py`; it had its own service for a few hours, merged in to save ~20 MB and a process). It reads the keyboard's Next/Previous keys (no grab) and the session bus; if KDE sends no Next/Previous call within 0.4 s, or (Next only) sends it to `plasma-browser-integration` but no player's track changes within 2 s -- the stale case of fix #4 -- it sends the skip to the playing player that says it can. If it isn't sure, it does nothing, so a press never skips twice. Tests: `tests/test_media_fallback.py`. Log: `journalctl --user -u g510-media-fallback`.
 
 ## Multi-Screen System
 
