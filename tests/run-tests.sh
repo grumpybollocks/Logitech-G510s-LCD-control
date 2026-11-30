@@ -72,9 +72,16 @@ python3 -I ./test_doctor.py | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
 echo
 
-# The app's Repair button (offscreen, scratch HOME, fake doctor)
+# The app's Check & Fix Problems button (offscreen, scratch HOME, fake doctor)
 echo "== test_repair_gui"
 QT_QPA_PLATFORM=offscreen python3 -I ./test_repair_gui.py 2>&1 \
+    | grep -v -e 'preview error' -e 'propagateSizeHints' -e 'QStandardPaths' | sed 's/^/  /'
+[ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
+echo
+
+# LCD Screens page layout + "Show on keyboard" (offscreen, scratch runtime dir)
+echo "== test_screens_page"
+QT_QPA_PLATFORM=offscreen python3 -I ./test_screens_page.py 2>&1 \
     | grep -v -e 'preview error' -e 'propagateSizeHints' -e 'QStandardPaths' | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
 echo

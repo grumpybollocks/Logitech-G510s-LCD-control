@@ -263,14 +263,14 @@ QWidget#Panel QPushButton {
 }
 QWidget#Panel QPushButton:hover { background-color: #272b33; border-color: #3a3f4a; }
 QWidget#Panel QComboBox { background-color: #1e2128; }
-QWidget#Card QPushButton#PanelPrimary, QWidget#Panel QPushButton#PanelPrimary, QPushButton#PanelPrimary, QPushButton#saveAllBtn {
+QWidget#Card QPushButton#PanelPrimary, QWidget#Hero QPushButton#PanelPrimary, QWidget#Panel QPushButton#PanelPrimary, QPushButton#PanelPrimary, QPushButton#saveAllBtn {
     background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #22b8ee);
     border: none;
     color: white;
     font-weight: 600;
     padding: 8px 12px;
 }
-QWidget#Card QPushButton#PanelPrimary:hover, QWidget#Panel QPushButton#PanelPrimary:hover, QPushButton#PanelPrimary:hover, QPushButton#saveAllBtn:hover {
+QWidget#Card QPushButton#PanelPrimary:hover, QWidget#Hero QPushButton#PanelPrimary:hover, QWidget#Panel QPushButton#PanelPrimary:hover, QPushButton#PanelPrimary:hover, QPushButton#saveAllBtn:hover {
     background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8d70ff, stop:1 #45c8f5);
 }
 QPushButton#Segment {
@@ -295,6 +295,10 @@ QComboBox QAbstractItemView {
 QStatusBar { color: #aab0bb; font-size: 12px; }
 QStatusBar::item { border: none; }
 QLabel#MacroKey { color: #e6af3c; font-weight: 700; }
+QWidget#LcdBezel { background-color: #1b1d22; border: 2px solid #646870; border-radius: 10px; }
+QPushButton#ScreenPill { border-radius: 15px; padding: 6px 18px; font-weight: 700; }
+QWidget#Hero QPushButton#PanelPrimary:disabled, QWidget#Card QPushButton#PanelPrimary:disabled,
+QPushButton#PanelPrimary:disabled { background-color: #1e2128; color: #5d626c; }
 """
 
 
@@ -1302,7 +1306,7 @@ SCREEN_PREVIEW_KEYS = ["L1"] + CUSTOM_SCREEN_KEYS
 MAX_IMAGES_PER_SCREEN = 2  # matches MAX_IMAGES in g510_lcd_stats.c
 MAX_TEXTS_PER_SCREEN = 4  # matches MAX_TEXTS in g510_lcd_stats.c
 MAX_VISUALIZERS_PER_SCREEN = 1  # matches MAX_VISUALIZERS in g510_lcd_stats.c -- only one persistent audio-capture stream exists process-wide, a second visualizer element would just duplicate the same bar data
-CUSTOM_SCREENS_PANEL_WIDTH = 230  # single source of truth -- also used to compute how much a row's label can show before it needs eliding, see refresh_elements_list()
+CUSTOM_SCREENS_PANEL_WIDTH = 340  # single source of truth -- also used to compute how much a row's label can show before it needs eliding, see refresh_elements_list()
 DEFAULT_VISUALIZER_WIDTH = 70
 DEFAULT_VISUALIZER_HEIGHT = 37
 TEXT_CHAR_PX = 6  # rough estimate for G15_TEXT_SMALL's per-character width -- no real font-metric access from Python for freeform text (same reason sensor elements originally needed the .meta sidecar), but text elements deliberately skip that mechanism (see on_add_text's docstring) so this stays an approximation, not pixel-perfect
@@ -2014,25 +2018,36 @@ class CustomScreensTab(QWidget):
         self.current_screen = "L2"
         self.config = load_custom_screens()
 
-        root = QHBoxLayout()
+        # (2026-11-30 redesign, same look as the Keyboard page) one hero card on
+        # top -- screen pills, the live LCD in a bezel, "show on keyboard" --
+        # and three cards under it: add a sensor | add more | on this screen.
+        root = QVBoxLayout()
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(12)
 
         canvas_col = QVBoxLayout()
-        canvas_col.setSpacing(6)
+        canvas_col.setSpacing(10)
 
         screen_row = QHBoxLayout()
         screen_row.setSpacing(8)
         self.screen_buttons = {}
         for key in SCREEN_PREVIEW_KEYS:
-            btn = QPushButton(key)
+            btn = QPushButton("L1 · Clock" if key == "L1" else key)
             btn.setCheckable(True)
-            btn.setToolTip("Edit the L1 clock screen (reference only)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
-            btn.setStyleSheet(
-                "QPushButton { font-weight: bold; padding: 5px 14px; }"
-            )
+            btn.setObjectName("ScreenPill")
+            btn.setToolTip("The L1 clock screen (reference only)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
             btn.clicked.connect(lambda _, k=key: self.select_screen(k))
             screen_row.addWidget(btn)
             self.screen_buttons[key] = btn
         screen_row.addStretch()
+        self.on_keyboard_label = QLabel("")
+        self.on_keyboard_label.setObjectName("Hint")
+        screen_row.addWidget(self.on_keyboard_label)
+        self.show_on_kb_btn = QPushButton("Show on keyboard")
+        self.show_on_kb_btn.setObjectName("PanelPrimary")
+        self.show_on_kb_btn.setToolTip("Switch the keyboard's LCD to this screen now (same as pressing its L-button)")
+        self.show_on_kb_btn.clicked.connect(self.on_show_on_keyboard)
+        screen_row.addWidget(self.show_on_kb_btn)
         self.screen_buttons["L2"].setChecked(True)
         canvas_col.addLayout(screen_row)
 
@@ -2065,44 +2080,32 @@ class CustomScreensTab(QWidget):
         self._image_resize_next = None
         self._image_resize_screen = None
         self._image_resize_el = None
-        canvas_col.addWidget(self.preview_canvas, alignment=Qt.AlignHCenter)
+        # the live preview sits in an LCD bezel, centred, like the Keyboard page
+        bezel = QWidget()
+        bezel.setObjectName("LcdBezel")
+        bezel.setAttribute(Qt.WA_StyledBackground, True)
+        bezel_layout = QVBoxLayout(bezel)
+        bezel_layout.setContentsMargins(10, 10, 10, 10)
+        bezel_layout.addWidget(self.preview_canvas)
+        canvas_col.addWidget(bezel, alignment=Qt.AlignHCenter)
 
-        drag_hint = QLabel(
-            "Drag anything to move it. Hover a bar or a freshly-imported "
-            "image to reveal its resize handle."
-        )
-        drag_hint.setWordWrap(True)
-        drag_hint.setObjectName("Status")
+        drag_hint = QLabel("Drag anything on the screen to move it   •   hover a bar or an image "
+                           "for its resize handle   •   ⌂ brings an element back to the corner")
+        drag_hint.setObjectName("Hint")
+        drag_hint.setAlignment(Qt.AlignHCenter)
         canvas_col.addWidget(drag_hint)
-        canvas_col.addStretch()
-        # Direct request: "id like the display preview...moved a
-        # little bit towards the center so the whole GUI looks more
-        # symmetrical" -- the preview is centered WITHIN canvas_col,
-        # but canvas_col only gets the space left over after the
-        # fixed-width panel on the right, so its centered content
-        # actually sits CUSTOM_SCREENS_PANEL_WIDTH/2 px left of the
-        # window's true center. Adding that same half-width as a fixed
-        # left margin here closes exactly half that gap -- real
-        # geometry, not a guessed pixel count.
-        # (the preview is centred inside its own card now, no spacer needed)
         hero = QWidget()
         hero.setObjectName("Hero")
         hero.setAttribute(Qt.WA_StyledBackground, True)
-        canvas_col.setContentsMargins(14, 12, 14, 12)
+        canvas_col.setContentsMargins(16, 14, 16, 14)
         hero.setLayout(canvas_col)
-        root.addWidget(hero, 1)
+        root.addWidget(hero)
 
-        panel = QWidget()
-        panel.setObjectName("Panel")
-        panel.setFixedWidth(CUSTOM_SCREENS_PANEL_WIDTH)
-        panel.setAttribute(Qt.WA_StyledBackground, True)
-        panel_layout = QVBoxLayout()
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
 
-        title = QLabel("ADD TO THIS SCREEN")
-        title.setObjectName("Title")
-        panel_layout.addWidget(title)
-
-        panel_layout.addWidget(QLabel("Add Element:"))
+        sensor_card, panel_layout = _card("Add a sensor")
+        panel_layout.addWidget(QLabel("Sensor:"))
         self.sensor_combo = QComboBox()
         self.sensor_combo.setToolTip("Which stat/sensor to add to this screen -- see the description below once picked")
         for key, label in SENSOR_CHOICES:
@@ -2125,6 +2128,7 @@ class CustomScreensTab(QWidget):
         self.style_combo.addItem("Number", "number")
         self.style_combo.addItem("Bar", "bar")
         self.style_combo.currentIndexChanged.connect(self.on_style_changed)
+        panel_layout.addWidget(QLabel("Style:"))
         panel_layout.addWidget(self.style_combo)
 
         # Direct request: "id like to be able to resize elements".
@@ -2157,49 +2161,39 @@ class CustomScreensTab(QWidget):
         add_btn.setObjectName("PanelPrimary")
         add_btn.clicked.connect(self.on_add_element)
         panel_layout.addWidget(add_btn)
+        panel_layout.addStretch()
+        cards.addWidget(sensor_card, 1)
 
-        # Direct report: "gui buttons are ambigious and not that well
-        # placed" -- Import Image/Add Text/Add Visualizer were stacked
-        # directly under "Add" with nothing to show they're independent
-        # actions, not related to the sensor/style/size dropdowns above.
-        # A visible separator + label makes the grouping unambiguous.
-        elements_sep = QFrame()
-        elements_sep.setFrameShape(QFrame.HLine)
-        elements_sep.setObjectName("Separator")
-        panel_layout.addSpacing(8)
-        panel_layout.addWidget(elements_sep)
-        panel_layout.addSpacing(4)
-        other_elements_label = QLabel("Other elements:")
-        other_elements_label.setObjectName("Status")
-        panel_layout.addWidget(other_elements_label)
-
+        # Image / text / visualizer: separate actions, their own card
+        extras_card, extras_layout = _card("Add more")
+        extras_card.setFixedWidth(240)
         self.import_image_btn = QPushButton("Import Image...")
         self.import_image_btn.setToolTip("Import a PNG/image, auto-converted to 1-bit for this screen -- simple high-contrast logos/icons look best, see G510_README.md")
-        self.import_image_btn.setObjectName("PanelButton")
         self.import_image_btn.clicked.connect(self.on_import_image)
-        panel_layout.addWidget(self.import_image_btn)
+        extras_layout.addWidget(self.import_image_btn)
 
         self.add_text_btn = QPushButton("Add Text...")
         self.add_text_btn.setToolTip("Add a short freeform label (e.g. a separator or a static caption)")
-        self.add_text_btn.setObjectName("PanelButton")
         self.add_text_btn.clicked.connect(self.on_add_text)
-        panel_layout.addWidget(self.add_text_btn)
+        extras_layout.addWidget(self.add_text_btn)
 
         self.add_visualizer_btn = QPushButton("Add Visualizer")
-        self.add_visualizer_btn.setObjectName("PanelButton")
         self.add_visualizer_btn.setToolTip(
             "A live audio bar visualizer -- reacts to whatever's actually "
             "playing on this PC (any player: Brave, Spotify, VLC, etc)."
         )
         self.add_visualizer_btn.clicked.connect(self.on_add_visualizer)
-        panel_layout.addWidget(self.add_visualizer_btn)
+        extras_layout.addWidget(self.add_visualizer_btn)
+        extras_hint = QLabel("Images become 1-bit pixels: simple, high-contrast logos look best. "
+                             "The visualizer dances to whatever is playing.")
+        extras_hint.setObjectName("Hint")
+        extras_hint.setWordWrap(True)
+        extras_layout.addWidget(extras_hint)
+        extras_layout.addStretch()
+        cards.addWidget(extras_card)
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setObjectName("Separator")
-        panel_layout.addSpacing(6)
-        panel_layout.addWidget(sep)
-        panel_layout.addSpacing(6)
+        list_card, list_layout = _card("On this screen")
+        list_card.setFixedWidth(CUSTOM_SCREENS_PANEL_WIDTH + 28)
 
         # Recovery for the drag-clamp bug: an element dragged before
         # this fix could have its content still hanging off the visible
@@ -2207,34 +2201,28 @@ class CustomScreensTab(QWidget):
         # to grab back. Only shown when something's actually off-screen.
         self.fix_overflow_btn = QPushButton("Bring off-screen elements back")
         self.fix_overflow_btn.setToolTip("Pulls any element whose content hangs off the visible screen edge back into view")
-        self.fix_overflow_btn.setObjectName("PanelButton")
         self.fix_overflow_btn.clicked.connect(self.on_fix_overflow)
         self.fix_overflow_btn.hide()
-        panel_layout.addWidget(self.fix_overflow_btn)
+        list_layout.addWidget(self.fix_overflow_btn)
 
-        panel_layout.addWidget(QLabel("Elements on this screen:"))
-        # Fixed-height scroll area -- previously a long unbounded list
-        # of elements would push the whole layout down past the
-        # preview as you added more (reported directly: "if i add too
-        # many items they just fall under the preview screen"). This
-        # caps it so the window shape never depends on element count.
+        # Scroll area: the window shape never depends on how many elements
+        # a screen has (reported once: "if i add too many items they just
+        # fall under the preview screen").
         elements_scroll = QScrollArea()
         elements_scroll.setWidgetResizable(True)
-        elements_scroll.setFixedHeight(180)
+        elements_scroll.setMinimumHeight(150)
         elements_scroll.setFrameShape(QFrame.NoFrame)
         elements_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         elements_container = QWidget()
         self.elements_layout = QVBoxLayout()
-        self.elements_layout.setSpacing(2)
-        self.elements_layout.setContentsMargins(0, 0, 0, 0)
+        self.elements_layout.setSpacing(3)
+        self.elements_layout.setContentsMargins(0, 0, 4, 0)
         self.elements_layout.addStretch()
         elements_container.setLayout(self.elements_layout)
         elements_scroll.setWidget(elements_container)
-        panel_layout.addWidget(elements_scroll)
-
-        panel_layout.addStretch()
-        panel.setLayout(panel_layout)
-        root.addWidget(panel)
+        list_layout.addWidget(elements_scroll, 1)
+        cards.addWidget(list_card)
+        root.addLayout(cards, 1)
 
         self.setLayout(root)
 
@@ -2890,15 +2878,40 @@ class CustomScreensTab(QWidget):
             remove_btn.clicked.connect(lambda _, idx=i: self.on_remove_element(idx))
             row.addWidget(remove_btn)
             container = QWidget()
+            container.setObjectName("ProfileRow")   # same row look as the macro list
+            container.setAttribute(Qt.WA_StyledBackground, True)
+            row.setContentsMargins(10, 3, 4, 3)
             container.setLayout(row)
             self.elements_layout.addWidget(container)
         self.elements_layout.addStretch()
+
+    def on_show_on_keyboard(self):
+        """Switch the real LCD to this screen: writes the same runtime state file
+        the L-buttons write (g510_lcd_buttons.c write_screen), atomically."""
+        num = 1 if self.current_screen == "L1" else int(self.current_screen[1])
+        runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+        tmp = runtime / "g510lcd_screen.tmp"
+        try:
+            tmp.write_text(f"{num}\n")
+            os.replace(tmp, runtime / "g510lcd_screen")
+        except OSError as e:
+            QMessageBox.warning(self, "Show on keyboard", f"Could not switch the LCD: {e}")
+            return
+        self.update_on_keyboard_label()
+
+    def update_on_keyboard_label(self):
+        live = read_active_screen_num()
+        shown = {0: "Stats", 1: "L1 · Clock"}.get(live, f"L{live}")
+        self.on_keyboard_label.setText(f"Keyboard shows: {shown}")
+        here = 1 if self.current_screen == "L1" else int(self.current_screen[1])
+        self.show_on_kb_btn.setEnabled(live != here)
 
     def refresh_preview(self):
         # Image resize regen now happens on a background worker (see
         # ImageResizeWorker/_on_image_resize_finished) which calls this
         # itself once the .bin file + el["width"/"height"] are updated
         # together -- nothing to apply synchronously here anymore.
+        self.update_on_keyboard_label()   # cheap: one small runtime file, same 1 s tick
         pixmap, bounds, err = render_preview(self.screen_number(), tag="editor")
         if pixmap is None:
             print(f"Custom Screens preview error: {err}")  # surfaced in the panel below instead of blocking the canvas

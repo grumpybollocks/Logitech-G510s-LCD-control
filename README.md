@@ -9,16 +9,23 @@ G510s, properly working on Linux.** Logitech's own software is
 Windows-only and everything else out there is old, abandoned or
 half-broken, so this talks to the keyboard directly.
 
-![G510s Control: keyboard page](docs/screenshots/g510s-control-keyboard.png)
+![G510s Control: keyboard page, the LCD above it showing the song that's playing](docs/screenshots/g510s-control-keyboard.png)
 
-![G510s Control: LCD screen editor](docs/screenshots/g510s-control-screens.png)
+*Keyboard page: the live LCD (here the song title, time and visualizer), the
+backlight, the macros in the current profile and the background services.*
+
+![G510s Control: LCD Screens page, editing L5 with the live visualizer](docs/screenshots/g510s-control-screens.png)
+
+*LCD Screens page: pick L2–L5, drag things around on the live preview, add
+sensors, images, text or a visualizer, and send the screen to the keyboard.*
 
 ## What you get
 
 - **Live stats on the LCD** — CPU, RAM, VRAM and temperature, plus an
   analog clock on L1.
 - **Custom screens** — drag sensors, images, text and a visualizer onto
-  L2–L5 in a live editor that shows exactly what the LCD will.
+  L2–L5 in a live editor that shows exactly what the LCD will, then
+  **Show on keyboard** to switch the real LCD to it straight away.
 - **A little Winamp on your keyboard** — equalizer bars for whatever's
   playing, plus the song title, artist and elapsed time.
 - **RGB backlight** colour and brightness, restored on every boot and
@@ -73,6 +80,10 @@ whatever stopped, and lists any step left for you (for example "log out
 and back in" or a command to run as root). It never asks for root
 itself. Without the app (e.g. over SSH): `python3 src/g510_doctor.py`
 prints the same report without changing anything.
+
+<img src="docs/screenshots/g510s-check-and-fix.png" alt="Check & Fix Problems result: every check OK" width="400">
+
+*A healthy result: every check OK, nothing to fix.*
 
 After every package update (pacman on Arch, apt/dpkg on Ubuntu/Debian)
 the same check runs by itself and shows **one** desktop notification
