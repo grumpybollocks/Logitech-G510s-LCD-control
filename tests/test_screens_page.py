@@ -58,5 +58,40 @@ with open(state, "w") as f:
 t.refresh_preview()
 check(t.on_keyboard_label.text() == "Keyboard shows: Stats", "stats screen (0) named correctly")
 
+# --- 2026-11-30 bug-hunt fixes
+t.select_screen("L3")
+els = t.config["L3"]
+els.clear()
+# a text wider than the screen, already parked at the left edge: nothing to bring back
+els.append({"kind": "text", "content": "x" * 60, "x": 0, "y": 0, "font_size": 3})
+t.refresh_elements_list()
+check(not t.fix_overflow_btn.isVisibleTo(t), "too-wide text at x=0 -> no useless 'bring back' button (was stuck)")
+els[0]["x"] = 50
+t.refresh_elements_list()
+check(t.fix_overflow_btn.isVisibleTo(t), "same text moved right -> button shows")
+t.fix_overflow_btn.click()
+check(els[0]["x"] == 0 and not t.fix_overflow_btn.isVisibleTo(t), "click -> moved back and the button goes away")
+# 8 sensors -> the Add button says so instead of a warning per click
+els.clear()
+for i in range(g.MAX_SENSORS):
+    els.append({"kind": "sensor", "sensor": "CPU_PCT", "style": "number", "x": 0, "y": 0, "width": 40, "font_size": 0})
+t.refresh_elements_list()
+check(not t.add_btn.isEnabled() and "Screen full" in t.add_btn.text(), f"full screen -> '{t.add_btn.text()}', disabled")
+els.pop()
+t.refresh_elements_list()
+check(t.add_btn.isEnabled() and t.add_btn.text() == "Add", "one removed -> Add again")
+t.select_screen("L1")
+check(not t.add_btn.isEnabled(), "L1 still read-only after the full-screen logic")
+t.select_screen("L3")
+# row names: no "– number" noise, bars still say so
+els.clear()
+els.append({"kind": "sensor", "sensor": "CPU_PCT", "style": "number", "x": 0, "y": 0, "width": 40, "font_size": 0})
+els.append({"kind": "sensor", "sensor": "CPU_PCT", "style": "bar", "x": 0, "y": 20, "width": 40, "font_size": 0})
+t.refresh_elements_list()
+app.processEvents()
+names = [lb.toolTip().split("\n")[0] for lb in t.findChildren(QLabel) if lb.toolTip().startswith("CPU")]
+check("CPU %" in names and "CPU % – bar" in names and not any("number" in n for n in names),
+      f"row names: plain for numbers, '– bar' for bars ({names})")
+
 print(f"  screens page: {'all passed' if not fails else str(fails) + ' FAILED'}")
 raise SystemExit(1 if fails else 0)

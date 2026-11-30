@@ -241,6 +241,36 @@ def report(checks):
     return "\n".join(lines)
 
 
+# The app's result box: problems first, then what was fixed, then the OK list.
+_MARK = {"OK": ("✔", "#3ecf8e"), "FIX": ("⟳", "#e6af3c"), "ACTION": ("⚠", "#ee5a5f"), "INFO": ("•", "#8b909a")}
+
+
+def summary(done, checks):
+    """(headline, rich-text body) for the app's Check & Fix Problems result."""
+    from html import escape
+    bad = problems(checks)
+    ok = sum(1 for c in checks if c.status == "OK")
+    if bad:
+        head = f"{len(bad)} problem{'s' if len(bad) > 1 else ''} left — see below"
+    elif done:
+        head = f"Fixed {len(done)} thing{'s' if len(done) > 1 else ''} — all {ok} checks pass now"
+    else:
+        head = f"All fine — {ok} checks passed"
+
+    def row(c):
+        mark, colour = _MARK[c.status]
+        fix = f"<br><span style='color:#8b909a'>→ {escape(c.fix)}</span>" if c.fix and c.status != "OK" else ""
+        return (f"<tr><td style='color:{colour};padding-right:8px'>{mark}</td>"
+                f"<td><b>{escape(c.name)}</b>: {escape(c.detail)}{fix}</td></tr>")
+
+    body = ""
+    if done:
+        body += "<p><b>Fixed:</b><br>" + "<br>".join(escape(d) for d in done) + "</p>"
+    order = sorted(checks, key=lambda c: ["ACTION", "FIX", "INFO", "OK"].index(c.status))
+    body += "<table cellspacing='3'>" + "".join(row(c) for c in order) + "</table>"
+    return head, body
+
+
 def package_snapshot(run):
     """Watched packages -> version, from pacman (Arch) or dpkg (Debian/Ubuntu); None if neither."""
     for cmd in (("pacman", "-Q"), ("dpkg-query", "-W", "-f", "${Package} ${Version}\n")):

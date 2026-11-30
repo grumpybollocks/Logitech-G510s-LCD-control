@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from PyQt5.QtWidgets import (
-    QSizePolicy,
+    QSizePolicy, QSpacerItem,
     QColorDialog,
     QStackedWidget,
     QApplication, QMainWindow, QTabWidget, QWidget, QVBoxLayout,
@@ -1110,12 +1110,17 @@ class KeyboardTab(QWidget):
         self._repair_thread.finished_report.connect(self._repair_done)
         self._repair_thread.start()
 
-    def _repair_done(self, ok, text):
+    def _repair_done(self, ok, head, body):
         self.repair_btn.setEnabled(True)
         self.repair_btn.setText(REPAIR_LABEL)
         box = QMessageBox(QMessageBox.Information if ok else QMessageBox.Warning,
-                          REPAIR_LABEL.replace("&&", "&"), text, parent=self)   # titles show '&&' literally
-        box.setStyleSheet("QLabel { font-family: monospace; }")
+                          REPAIR_LABEL.replace("&&", "&"), head, parent=self)   # titles show '&&' literally
+        box.setTextFormat(Qt.PlainText)
+        box.setStyleSheet("QLabel#qt_msgbox_label { font-size: 15px; font-weight: 700; }")
+        box.setInformativeText(body)   # rich text: coloured marks, problems first
+        # QMessageBox wraps to a narrow default; a spacer row keeps the list readable
+        box.layout().addItem(QSpacerItem(560, 0, QSizePolicy.Minimum, QSizePolicy.Expanding),
+                             box.layout().rowCount(), 0, 1, box.layout().columnCount())
         box.exec_()
 
 
@@ -1306,6 +1311,7 @@ SCREEN_PREVIEW_KEYS = ["L1"] + CUSTOM_SCREEN_KEYS
 MAX_IMAGES_PER_SCREEN = 2  # matches MAX_IMAGES in g510_lcd_stats.c
 MAX_TEXTS_PER_SCREEN = 4  # matches MAX_TEXTS in g510_lcd_stats.c
 MAX_VISUALIZERS_PER_SCREEN = 1  # matches MAX_VISUALIZERS in g510_lcd_stats.c -- only one persistent audio-capture stream exists process-wide, a second visualizer element would just duplicate the same bar data
+MAX_SENSORS = 8   # per screen; the LCD program's own limit (on_add_element has always enforced it)
 CUSTOM_SCREENS_PANEL_WIDTH = 340  # single source of truth -- also used to compute how much a row's label can show before it needs eliding, see refresh_elements_list()
 DEFAULT_VISUALIZER_WIDTH = 70
 DEFAULT_VISUALIZER_HEIGHT = 37
@@ -1527,6 +1533,20 @@ def _estimated_size(el):
         return (max(TEXT_CHAR_PX, round(len(el.get("content", "")) * TEXT_CHAR_PX * w_ratio)),
                 round(ELEMENT_HIT_H * h_ratio))
     return ELEMENT_HIT_W, ELEMENT_HIT_H
+
+
+def _clamped_position(el):
+    """Where "Bring off-screen elements back" puts el: as far in as it fits.
+    An element bigger than the screen (a long text in a big size) ends at 0."""
+    w, h = _estimated_size(el)
+    return max(0, min(el["x"], LCD_WIDTH - w)), max(0, min(el["y"], LCD_HEIGHT - h))
+
+
+def _can_bring_back(el):
+    """True only when moving el would show more of it. (2026-11-30 bug: the check
+    used "sticks out at all", so a text wider than the screen kept the button up
+    forever and clicking it changed nothing.)"""
+    return _clamped_position(el) != (el["x"], el["y"])
 
 
 _PREVIEW_DIR = None
@@ -2404,8 +2424,8 @@ class CustomScreensTab(QWidget):
             return  # a separator or the greyed-out FanPilot hint, not a sensor
         elements = self.config[self.current_screen]
         sensor_count = sum(1 for el in elements if el.get("kind", "sensor") == "sensor")
-        if sensor_count >= 8:
-            QMessageBox.warning(self, "Screen full", "Each screen supports up to 8 sensor elements.")
+        if sensor_count >= MAX_SENSORS:
+            QMessageBox.warning(self, "Screen full", f"Each screen supports up to {MAX_SENSORS} sensor elements.")
             return
         if self.sensor_combo.currentData() == "DISK_SECONDARY_PCT" and not self._choose_secondary_disk():
             return
@@ -2635,9 +2655,7 @@ class CustomScreensTab(QWidget):
         # back so its far edge stays on the visible 160x43 screen,
         # same rule the drag-clamp fix now enforces for new drags.
         for el in self.config[self.current_screen]:
-            w, h = _estimated_size(el)
-            el["x"] = max(0, min(el["x"], LCD_WIDTH - w))
-            el["y"] = max(0, min(el["y"], LCD_HEIGHT - h))
+            el["x"], el["y"] = _clamped_position(el)
         save_custom_screens(self.config)
         self.refresh_elements_list()
         self.refresh_preview()
@@ -2792,13 +2810,11 @@ class CustomScreensTab(QWidget):
         # matching the same category of approximation already used
         # elsewhere for kinds without exact measured bounds) of whether
         # any element's content likely extends past the visible screen.
-        overflowing = False
-        for el in elements:
-            w, h = _estimated_size(el)
-            if el["x"] + w > LCD_WIDTH or el["y"] + h > LCD_HEIGHT:
-                overflowing = True
-                break
-        self.fix_overflow_btn.setVisible(overflowing)
+        self.fix_overflow_btn.setVisible(any(_can_bring_back(el) for el in elements))
+        # A full screen says so on the button instead of a warning per click
+        full = sum(1 for el in elements if el.get("kind", "sensor") == "sensor") >= MAX_SENSORS
+        self.add_btn.setEnabled(not full)
+        self.add_btn.setText(f"Screen full ({MAX_SENSORS} sensors)" if full else "Add")
 
         if not elements:
             self.elements_layout.addWidget(QLabel("Nothing on this screen yet."))
@@ -2824,7 +2840,9 @@ class CustomScreensTab(QWidget):
                 text.setToolTip(f"x={el['x']} y={el['y']} {el['width']}x{el['height']}px")
             else:
                 label = sensor_display_name(el["sensor"])
-                text = QLabel(f"{label} – {el['style']}")
+                # only a bar says what it is; "– number" was noise that pushed
+                # the real name ("Media: Song Title") off the row
+                text = QLabel(f"{label} – bar" if el.get("style") == "bar" else label)
                 text.setToolTip(f"x={el['x']} y={el['y']}" + (f" width={el.get('width', 40)}" if el.get("style") == "bar" else ""))
             text.setStyleSheet("font-size: 11px;")
             # Real regression found by direct testing: a long row label
@@ -2926,16 +2944,17 @@ class CustomScreensTab(QWidget):
 
 class RepairThread(QThread):
     """Runs g510_doctor.repair() off the GUI thread (it waits on systemctl etc.)."""
-    finished_report = pyqtSignal(bool, str)
+    finished_report = pyqtSignal(bool, str, str)   # all fine?, headline, rich-text details
 
     def run(self):
         try:
             import g510_doctor
             done, checks = g510_doctor.repair()
-            text = ("Fixed:\n  " + "\n  ".join(done) + "\n\n" if done else "") + g510_doctor.report(checks)
-            self.finished_report.emit(not g510_doctor.problems(checks), text)
+            head, body = g510_doctor.summary(done, checks)
+            self.finished_report.emit(not g510_doctor.problems(checks), head, body)
         except Exception as e:
-            self.finished_report.emit(False, f"The check could not run: {e!r}")
+            from html import escape
+            self.finished_report.emit(False, "The check could not run", escape(repr(e)))
 
 
 class MainWindow(QMainWindow):
