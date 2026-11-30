@@ -6,9 +6,9 @@ page (`README.md`), so it refers to itself as "this project"
 throughout. Start with **Current Status** below, then jump to a
 specific section as needed.
 
-## Something broke? Click Repair
+## Something broke? Click Check & Fix Problems
 
-Open the app and click **Repair** (toolbar, every tab). It checks every part that has broken before
+Open the app and click **Check & Fix Problems** (Keyboard page, Background services card). It checks every part that has broken before
 (keyboard on USB with either ID, `hid_lg_g15` loaded and not blacklisted, `input` group, udev rule
 loaded, `/dev/g510-lcd`, the Stop->Play/Pause remap, all services, the media fallback, media players,
 LCD memory, a leftover old package), starts/restarts any of our user services that need it, and shows
@@ -113,7 +113,7 @@ Turns the Logitech G510s keyboard's built-in LCD into a live CPU/RAM/VRAM/TEMP d
 | `g510-lcd-stats.service` | systemd --user unit for the above |
 | `g510-lcd-buttons.service` | systemd --user unit for the above |
 | `g510_media_fallback.py` | sends media Next/Previous itself when KDE drops them; runs inside the macro service (see MEDIA KEYS FIX #5) |
-| `g510_doctor.py` + `g510-doctor.path`/`.service` | the app's Repair button + the notify-only check after updates (see SOMETHING BROKE above) |
+| `g510_doctor.py` + `g510-doctor.path`/`.service` | the app's Check & Fix Problems button + the notify-only check after updates (see SOMETHING BROKE above) |
 | `99-g510-lcd.rules` | udev rules (see PERSISTENCE below) |
 | `fonts/lcd-label-8.fnt` | the label font, converted, actually used (see FONTS below) |
 | `fonts/source-ttf/FONT.otf` | the original label font `lcd-label-8.fnt` is converted FROM — committed to the repo. Its embedded metadata references an Adobe Typekit EULA rather than a free license; that's a knowingly accepted risk, not an oversight. install.sh/scripts/rebuild.sh convert it automatically now, no manual step needed. |

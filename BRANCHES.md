@@ -55,6 +55,15 @@ it's gone from GitHub now.
   (`g510_doctor.py`) + a notify-only check after every package update
   (`g510-doctor.path`). PR #22; plan in docs/PLAN_DOCTOR.md.
 
+- **`feat/new-interface`** (2026-11-29) -- new look for the app, matching
+  the sibling G910 app: header with Keyboard / LCD Screens buttons and
+  status chips, cards for backlight, macros and services, a list of
+  the macros in the current profile, a colour picker, and a clear
+  message when Apply is clicked with the keyboard unplugged. Tested
+  with the project tests and offscreen only; the screenshots in the
+  README were rendered without a keyboard attached. Opened as a draft
+  PR; merges into `main` after the physical check on the real keyboard.
+
 ## Historical / frozen branches (kept for reference, not deleted)
 
 - **`legacy-yad-backlight-script`** -- the original yad/bash backlight

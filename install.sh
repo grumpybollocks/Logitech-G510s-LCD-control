@@ -395,7 +395,7 @@ systemctl --user start g510-backlight-restore.service || true   # colour now; ag
 # G510 doctor (2026-11-30, docs/PLAN_DOCTOR.md): after every pacman update
 # (the .path unit: systemd watches, 0 processes while idle) and once at login it
 # checks the setup and shows ONE notification if something broke. Notify only;
-# the app's Repair button does the fixing.
+# the app's Check & Fix Problems button does the fixing.
 systemctl --user enable g510-doctor.service
 systemctl --user enable --now g510-doctor.path
 
@@ -458,7 +458,7 @@ write_shortcut "G510 LCD - View Logs" "g510-lcd-view-logs" \
     "$(term_cmd "$DIR/scripts/view-logs.sh")" "utilities-terminal"
 
 # (2026-11-30) the short-lived separate "G510 LCD - Doctor" launcher became the
-# app's Repair button -- remove it if an earlier run of this installer made it
+# app's Check & Fix Problems button -- remove it if an earlier run of this installer made it
 rm -f "$DESKTOP_DIR/G510 LCD - Doctor.desktop" ~/.local/share/applications/g510-lcd-doctor.desktop
 
 write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
@@ -469,7 +469,7 @@ echo ""
 echo "=== Done ==="
 echo "Media Next/Previous: the macro service sends the skip itself when KDE drops"
 echo "it (e.g. Brave + YouTube Music on Plasma 6.8) -- G510_README.md, Media Keys Fix #5."
-echo "Something broke later (e.g. after an update)? Open the app and click Repair."
+echo "Something broke later (e.g. after an update)? Open the app, click Check & Fix Problems."
 echo ""
 python3 -I "$DIR/src/g510_doctor.py" || true
 echo ""

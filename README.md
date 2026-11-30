@@ -9,7 +9,9 @@ G510s, properly working on Linux.** Logitech's own software is
 Windows-only and everything else out there is old, abandoned or
 half-broken, so this talks to the keyboard directly.
 
-![G510s Control app](docs/screenshots/g510s-control-v1.png)
+![G510s Control: keyboard page](docs/screenshots/g510s-control-keyboard.png)
+
+![G510s Control: LCD screen editor](docs/screenshots/g510s-control-screens.png)
 
 ## What you get
 
@@ -26,9 +28,14 @@ half-broken, so this talks to the keyboard directly.
 - **Media keys that keep working** — if your desktop drops Next/Previous
   for a player (it happens with YouTube Music in Brave on KDE Plasma 6.8),
   the skip is sent anyway.
-- **One-click Repair** — a button in the app checks the whole setup,
-  restarts whatever stopped, and tells you exactly what's left. After a
-  system update it checks by itself and notifies you only if something broke.
+- **One-click self-repair** — **Check & Fix Problems** (Background
+  services card) checks the whole setup, restarts whatever stopped, and
+  tells you exactly what's left. After a system update it checks by
+  itself and notifies you only if something broke.
+- **One clear window** — the keyboard with its live LCD on top, and
+  cards underneath for the backlight, the macros in the current
+  profile and the background services. Status chips in the header show
+  at a glance whether the keyboard and services are up.
 - **Runs as your normal user** as three small background services,
   starts at login, and survives unplugging the keyboard or its headset.
 
@@ -58,7 +65,8 @@ unplug and replug the keyboard once.
 
 ### Something stopped working?
 
-Open the app and click **Repair** (top toolbar). It checks the keyboard
+Open the app and click **Check & Fix Problems** (Keyboard page,
+Background services card). It checks the keyboard
 on USB, the kernel driver, your `input` group, the udev rule, the LCD
 device, the media-key remap, every service and the media keys, restarts
 whatever stopped, and lists any step left for you (for example "log out
