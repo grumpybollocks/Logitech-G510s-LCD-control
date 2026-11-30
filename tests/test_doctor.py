@@ -239,5 +239,19 @@ check(len(sent) == 1, "after-update never changed anything or notified extra (no
 check(not any(a[:3] in (("systemctl", "--user", "enable"), ("systemctl", "--user", "restart")) for a in b.ran),
       "after-update never runs a fix")
 
+# 7. summary() for the app's result box: headline + rows, problems first, HTML-safe.
+f = Fake(remap="nothing")
+head, body = d.summary([], f.doc().all())
+check(head == "1 problem left — see below", f"one problem -> headline says so ({head})")
+check(body.index("Stop-&gt;Play/Pause") < body.index("keyboard"), "problem row listed before the OK rows")
+check("→" in body and "replug" in body, "fix hint shown under the problem")
+head, body = d.summary(["systemctl --user restart x -> ok"], Fake().doc().all())
+check(head.startswith("Fixed 1 thing — all") and "Fixed:" in body, f"fixed + healthy -> says what was fixed ({head})")
+head, _ = d.summary([], Fake().doc().all())
+check(head.startswith("All fine — ") and head.endswith("checks passed"), f"healthy -> All fine ({head})")
+c = d.Check("ACTION", "<b>x</b>", "a & b", "<script>")
+_, body = d.summary([], [c])
+check("<script>" not in body and "&lt;b&gt;" in body, "names/details are HTML-escaped")
+
 print(f"doctor: {'all passed' if not fails else str(fails) + ' FAILED'}")
 raise SystemExit(1 if fails else 0)

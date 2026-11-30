@@ -29,7 +29,7 @@ def check(cond, msg):
 
 
 shown = []
-QMessageBox.exec_ = lambda self: shown.append((self.icon(), self.text(), self.windowTitle())) or QMessageBox.Ok
+QMessageBox.exec_ = lambda self: shown.append((self.icon(), self.text() + '\n' + self.informativeText(), self.windowTitle())) or QMessageBox.Ok
 for name in ("warning", "information", "critical"):
     setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
 
@@ -55,6 +55,7 @@ def fake_doctor(done, problems, crash=False):
         return done, ["checks"]
     m.repair = repair
     m.report = lambda checks: "REPORT"
+    m.summary = lambda done, checks: ("HEAD", ("Fixed: " + ", ".join(done) + " " if done else "") + "REPORT")
     m.problems = lambda checks: problems
     m.calls = calls
     sys.modules["g510_doctor"] = m
@@ -76,7 +77,7 @@ m = fake_doctor(["systemctl --user enable --now g510-macro-daemon.service -> ok"
 busy = click_and_wait()
 check(busy, "button disabled + 'Checking...' while it runs (GUI not blocked)")
 check(len(m.calls) == 1, "one click -> repair() ran once")
-check(shown and shown[0][0] == QMessageBox.Information and "Fixed:" in shown[0][1] and "REPORT" in shown[0][1],
+check(shown and shown[0][0] == QMessageBox.Information and "Fixed:" in shown[0][1] and "REPORT" in shown[0][1] and shown[0][1].startswith("HEAD"),
       f"all fixed -> information box listing the fix + report ({shown})")
 check(shown and shown[0][2] == "Check & Fix Problems", f"dialog title shows a single '&' ({shown[0][2] if shown else None})")
 check(btn.isEnabled() and btn.text() == g.REPAIR_LABEL, "button back to normal after")

@@ -81,7 +81,7 @@ and back in" or a command to run as root). It never asks for root
 itself. Without the app (e.g. over SSH): `python3 src/g510_doctor.py`
 prints the same report without changing anything.
 
-<img src="docs/screenshots/g510s-check-and-fix.png" alt="Check & Fix Problems result: every check OK" width="400">
+<img src="docs/screenshots/g510s-check-and-fix.png" alt="Check & Fix Problems result: every check OK" width="480">
 
 *A healthy result: every check OK, nothing to fix.*
 
