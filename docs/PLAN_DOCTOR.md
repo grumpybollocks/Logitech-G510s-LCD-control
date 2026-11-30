@@ -67,3 +67,19 @@ Total ~4.5 h of work, light on the machine (shell + python; no builds beyond the
 
 ## Stop-and-ask points
 Before step 1: answers to Unknowns 1-2. Before merging: Alex's one real click on the Doctor launcher.
+
+## Answers + changes while building (2026-11-30)
+- Unknown 2: Alex chose **notify only** after updates. The launcher still fixes (user level) when clicked.
+- Unknown 1: Alex asked for the most efficient trigger. Measured: /var/lib/pacman/local is readable by
+  every user and its mtime changed at 17:09:48, the minute of the Plasma update. So a user **systemd .path unit**
+  (PathChanged) fires instantly after every pacman run: no root, no polling, as fast as a root hook.
+  Plus one run at login for updates made while logged out. No pacman hook.
+- ETA: 4.5 h was padded; the real build time was under 1 h (light scripting, no heavy compute).
+- Changed from the plan: the doctor is Python (`src/g510_doctor.py`) + a small `scripts/doctor.sh` launcher
+  wrapper, not a shell script, so every check can be tested with fakes (`tests/test_doctor.py`, 31 checks).
+- Unknown 3: the doctor does not try to guess which player KDE targets; it lists players + whether each
+  can skip (INFO). The media fallback service being up is what matters, and that IS checked.
+- Gate step 1 measured: real run on Tria = 12 OK, 1 INFO (no player open), 0 problems, exit 0.
+- Stop point moved: the launcher only exists after an install, so (same as PR #21, which Alex asked to
+  "merge it and install") it is merged + installed first and Alex's launcher click is the final check.
+  Undo: `systemctl --user disable --now g510-doctor.path g510-doctor.service` + revert the merge.

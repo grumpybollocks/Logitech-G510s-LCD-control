@@ -6,6 +6,22 @@ page (`README.md`), so it refers to itself as "this project"
 throughout. Start with **Current Status** below, then jump to a
 specific section as needed.
 
+## Something broke? Run the Doctor first
+
+Click **"G510 LCD - Doctor"** on the Desktop (or run `scripts/doctor.sh`). It checks every part that has
+broken before (keyboard on USB with either ID, `hid_lg_g15` loaded and not blacklisted, `input` group,
+udev rule loaded, `/dev/g510-lcd`, the Stop->Play/Pause remap, all services, media players, LCD memory,
+a leftover old package), starts any of our user services that stopped, and prints the exact step for
+anything left (`[ACTION]` lines). It never uses root.
+
+It also runs by itself: `g510-doctor.path` fires the moment pacman installs or upgrades anything, and
+`g510-doctor.service` runs once at login. If a watched package changed (Plasma, KDE shortcuts,
+browser integration, kernel, libg15, python, python-evdev, ydotool, playerctl, Brave, systemd, KWin)
+and something is wrong, you get ONE notification (not repeated for the same problem). It changes
+nothing by itself. Last report: `~/.local/state/g510-doctor/last-report.txt`.
+Rule: every new kind of break gets a doctor check in the same PR as its fix (`src/g510_doctor.py`,
+tests in `tests/test_doctor.py`). Plan and reasons: `docs/PLAN_DOCTOR.md`.
+
 ## Current Status
 
 Skip ahead to a specific section below if you need deep detail on something in particular.

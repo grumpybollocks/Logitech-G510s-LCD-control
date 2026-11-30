@@ -366,9 +366,10 @@ render_unit() {
     content=${content//\/usr\/lib\/g510-lcd\//$LIBDIR/}   # this installer's copy (see step 6)
     printf '%s\n' "${content//__PROJECT_DIR__/$esc}" > "$2"
 }
-for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback; do
+for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback g510-doctor; do
     render_unit "services/$svc.service" ~/.config/systemd/user/"$svc.service"
 done
+render_unit services/g510-doctor.path ~/.config/systemd/user/g510-doctor.path
 systemctl --user daemon-reload
 systemctl --user enable --now ydotool.service || true   # starts properly once you're in 'input' (re-login)
 systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
@@ -388,6 +389,11 @@ if [ -f ~/.config/systemd/user/media-skip-fallback.service ]; then
 fi
 systemctl --user enable g510-media-fallback.service
 systemctl --user restart g510-media-fallback.service || true   # needs a desktop session; else starts at next login
+# G510 doctor (2026-11-30, docs/PLAN_DOCTOR.md): after every pacman update
+# (the .path unit) and at login (the .service) it checks the setup and shows ONE
+# notification if something broke. Notify only -- it never changes anything.
+systemctl --user enable g510-doctor.service
+systemctl --user enable --now g510-doctor.path
 
 echo "=== 8/8: Desktop shortcuts ==="
 DESKTOP_DIR=$(xdg-user-dir DESKTOP 2>/dev/null || true)
@@ -447,6 +453,10 @@ write_shortcut "G510 LCD - View Logs" "g510-lcd-view-logs" \
     "Watch live logs from the keyboard LCD screen and button services" \
     "$(term_cmd "$DIR/scripts/view-logs.sh")" "utilities-terminal"
 
+write_shortcut "G510 LCD - Doctor" "g510-lcd-doctor" \
+    "Check the keyboard setup, fix what can be fixed, say what is left" \
+    "$(term_cmd "$DIR/scripts/doctor.sh")" "help-browser"
+
 write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
     "Open the keyboard LCD project source and files" \
     "xdg-open \"$DIR\"" "folder"
@@ -456,6 +466,9 @@ echo "=== Done ==="
 echo "Media Next/Previous: g510-media-fallback.service sends the skip itself when"
 echo "KDE drops it (e.g. Brave + YouTube Music on Plasma 6.8). Nothing to set in"
 echo "Brave -- see G510_README.md, Media Keys Fix #5."
+echo "Something broke later (e.g. after an update)? Click 'G510 LCD - Doctor'."
+echo ""
+python3 -I "$DIR/src/g510_doctor.py" || true
 echo ""
 if [ "$NEED_RELOGIN" = 1 ]; then
     echo "*** You were just added to the 'input' group: log out and back in"

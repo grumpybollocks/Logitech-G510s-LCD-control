@@ -1,0 +1,12 @@
+[Unit]
+Description=G510s doctor: check the setup after a package update (notify only)
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I "__PROJECT_DIR__/src/g510_doctor.py" --after-update
+Nice=10
+
+[Install]
+# once at every login: catches updates made while you were logged out
+WantedBy=graphical-session.target

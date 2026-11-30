@@ -1,0 +1,11 @@
+[Unit]
+Description=G510s doctor: start the after-update check when pacman changes packages
+
+[Path]
+# pacman adds/removes an entry here on every install, upgrade or removal.
+# Readable by every user, so no root and no polling are needed.
+PathChanged=/var/lib/pacman/local
+Unit=g510-doctor.service
+
+[Install]
+WantedBy=default.target

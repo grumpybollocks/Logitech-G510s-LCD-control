@@ -66,6 +66,12 @@ python3 -I ./test_media_fallback.py | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
 echo
 
+# G510 doctor (2026-11-30): fake system only, every check must fail on its bad input
+echo "== test_doctor"
+python3 -I ./test_doctor.py | sed 's/^/  /'
+[ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
+echo
+
 # FanPilot sensors in the Custom Screens tab (real widgets, offscreen,
 # scratch HOME -- never touches your real g510-lcd data)
 echo "== test_fanpilot_gui"
