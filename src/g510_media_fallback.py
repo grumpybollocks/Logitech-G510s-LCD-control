@@ -115,15 +115,16 @@ def watch_bus(fb):
     rules = ["type=method_call,interface=org.mpris.MediaPlayer2.Player",
              "type=signal,interface=org.freedesktop.DBus.Properties,"
              "member=PropertiesChanged,path=/org/mpris/MediaPlayer2"]
+    delay = 2
     while True:
+        started = time.monotonic()
         try:
             p = subprocess.Popen(["dbus-monitor", "--session", *rules],
-                                 stdout=subprocess.PIPE, text=True, bufsize=1)
-        except OSError:
-            time.sleep(5)
-            continue
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError:   # dbus-monitor missing
+            p = None
         in_props = False
-        for line in p.stdout:
+        for line in (p.stdout if p else ()):
             if line.startswith(("method call", "signal", "method return", "error")):
                 in_props = "member=PropertiesChanged" in line
                 if line.startswith("method call"):
@@ -133,7 +134,12 @@ def watch_bus(fb):
                             fb.saw_call(m, dest)
             elif in_props and 'string "Metadata"' in line:
                 fb.saw_metadata_change()
-        time.sleep(2)
+        if p:
+            p.wait()   # reap it, no zombie
+        # No session bus (SSH-only login, server) makes dbus-monitor exit at once:
+        # back off 2 s -> 5 min instead of respawning every 2 s forever.
+        delay = 2 if time.monotonic() - started > 60 else min(delay * 2, 300)
+        time.sleep(delay)
 
 
 def find_devices(evdev):
