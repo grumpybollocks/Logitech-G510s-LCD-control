@@ -36,7 +36,7 @@ apply here at all).
 import sys
 from dataclasses import dataclass
 from PyQt5.QtCore import Qt, QRectF, QPointF, QSizeF, pyqtSignal
-from PyQt5.QtGui import QPainter, QColor, QPainterPath, QFont, QPen
+from PyQt5.QtGui import QPainter, QColor, QPainterPath, QFont, QPen, QLinearGradient
 from PyQt5.QtWidgets import QWidget, QApplication
 
 CELL_PX = 32
@@ -196,15 +196,15 @@ ALL_CELLS = MKEY_CELLS + LCD_CELLS + GKEY_CELLS + MAIN_CELLS + NAV_CELLS + NUMPA
 
 # --- Colors: dark theme matching the G910 app's palette for visual
 # consistency across the two sibling apps.
-BG_COLOR = QColor(0x17, 0x17, 0x1a)
-BOARD_UNSET_COLOR = QColor(42, 42, 46)     # shown before the first live sync
-KEY_BORDER_COLOR = QColor(10, 10, 12)
-GKEY_COLOR = QColor(58, 90, 130)            # distinct accent -- signals "clickable"
-GKEY_BORDER_COLOR = QColor(80, 130, 190)
+BG_COLOR = QColor(0x16, 0x18, 0x1d)
+BOARD_UNSET_COLOR = QColor(38, 41, 48)     # shown before the first live sync
+KEY_BORDER_COLOR = QColor(9, 10, 13)
+GKEY_COLOR = QColor(46, 40, 86)            # distinct accent -- signals "clickable"
+GKEY_BORDER_COLOR = QColor(124, 92, 255)
 LCD_COLOR = QColor(70, 90, 60)               # muted screen-like tone -- visually distinct as "not a key"
 LCD_BORDER_COLOR = QColor(100, 104, 110)     # cool steel-gray bezel, distinct from every key's near-black border
-MKEY_UNSET_COLOR = QColor(50, 50, 55)
-ACTIVE_MKEY_COLOR = QColor(58, 108, 196)     # matches G910's active-profile accent
+MKEY_UNSET_COLOR = QColor(38, 41, 48)
+ACTIVE_MKEY_COLOR = QColor(124, 92, 255)     # matches G910's active-profile accent
 MR_ACTIVE_COLOR = QColor(196, 70, 58)
 ASSIGNED_BORDER_COLOR = QColor(230, 175, 60)  # warm gold -- "this G-key has a macro"
 
@@ -297,11 +297,8 @@ class G510Canvas(QWidget):
         mkey_font.setPointSize(7)
         painter.setFont(font)
 
+        cells = []
         for cell in ALL_CELLS:
-            rect = self._cell_rect(cell)
-            path = QPainterPath()
-            path.addRoundedRect(rect, 4, 4)
-
             if cell.key_name == f"_{self._active_mkey}":
                 fill = ACTIVE_MKEY_COLOR
             elif cell.key_name == "_MR" and self._mr_active:
@@ -314,40 +311,42 @@ class G510Canvas(QWidget):
                 fill = LCD_COLOR
             else:
                 fill = self._board_color
+            cells.append((cell, self._cell_rect(cell), fill))
 
-            painter.fillPath(path, fill)
+        # Light spilling out from under the backlit keys, like the real LEDs.
+        painter.setPen(Qt.NoPen)
+        for cell, rect, fill in cells:
+            if cell.kind in ("mkey", "gkey", "lcd") or fill.value() < 40:
+                continue
+            for grow, alpha in ((4.0, 26), (2.0, 44)):
+                glow = QColor(fill)
+                glow.setAlpha(alpha)
+                painter.setBrush(glow)
+                painter.drawRoundedRect(rect.adjusted(-grow, -grow, grow, grow), 7 + grow, 7 + grow)
+
+        for cell, rect, fill in cells:
+            path = QPainterPath()
+            path.addRoundedRect(rect, 6, 6)
             if cell.kind == "gkey" and cell.key_name in self._assigned:
                 border, pen_width = ASSIGNED_BORDER_COLOR, 2
             elif cell.kind == "gkey":
-                # 2px, same weight as the LCD's own bezel ("add some
-                # of the same around the G keys too") -- keeps the
-                # existing blue accent color rather than switching to
-                # the LCD's steel-gray, since that blue is what
-                # actually signals "this is clickable" and isn't
-                # meaningful to change just for a matching outline.
-                border, pen_width = GKEY_BORDER_COLOR, 2
+                border, pen_width = GKEY_BORDER_COLOR, 1
             elif cell.kind == "lcd":
                 border, pen_width = LCD_BORDER_COLOR, 2
             else:
                 border, pen_width = KEY_BORDER_COLOR, 1
+            if cell.kind == "lcd":
+                painter.fillPath(path, fill)
+            else:
+                shade = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+                shade.setColorAt(0.0, fill.lighter(118))
+                shade.setColorAt(1.0, fill.darker(125))
+                painter.fillPath(path, shade)
             painter.setPen(QPen(border, pen_width))
+            painter.setBrush(Qt.NoBrush)
             painter.drawPath(path)
 
             if cell.kind == "lcd" and self._lcd_pixmap is not None:
-                # Real LCD is 160x43 (3.72:1) -- KeepAspectRatio never
-                # upscales past the cell's own bounds, so a mismatched
-                # cell aspect ratio just letterboxes instead of
-                # stretching/distorting the mirrored content.
-                # FastTransformation (nearest-neighbor), not Smooth --
-                # this is a 1-bit monochrome pixel display being
-                # mirrored at ~2.2x; bilinear smoothing blurs its sharp
-                # pixel edges into soft gray gradients (direct report:
-                # "looks blurry now"), where nearest-neighbor keeps it
-                # crisp and blocky, honestly representing what the real
-                # hardware actually looks like instead of prettifying it.
-                # A small inset so the steel-gray border reads as a
-                # real bezel framing the screen, not just an outline
-                # sitting flush against the content's own edge pixels.
                 bezel = 3
                 inner_size = (rect.size() - QSizeF(bezel * 2, bezel * 2)).toSize()
                 scaled = self._lcd_pixmap.scaled(
@@ -356,9 +355,6 @@ class G510Canvas(QWidget):
                 px = rect.x() + (rect.width() - scaled.width()) / 2
                 py = rect.y() + (rect.height() - scaled.height()) / 2
                 painter.drawPixmap(int(px), int(py), scaled)
-                # Redrawn on top -- the pixmap above would otherwise
-                # sit over the outer edge of the border stroke just
-                # painted, dulling it right where it matters most.
                 painter.setPen(QPen(border, pen_width))
                 painter.drawPath(path)
             else:

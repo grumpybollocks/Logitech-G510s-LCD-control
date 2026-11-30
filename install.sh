@@ -68,19 +68,19 @@ case "$FAMILY" in fedora|suse) echo "  NOTE: $FAMILY isn't tested yet -- please 
 # added in step 5 only if gcc/pkg-config are missing); elsewhere the build tools
 # are needed anyway for the source builds, and ydotool is handled in step 3.
 case "$FAMILY" in
-    arch)   PKGS=(python-pyqt5 python-pillow ydotool python-evdev freetype2 playerctl)
+    arch)   PKGS=(python-pyqt5 python-pillow ydotool python-evdev freetype2 playerctl libnotify)
             have() { pacman -Qi "$1" &>/dev/null; }
             inst() { $SUDO pacman -S --needed --noconfirm "$@"; } ;;
-    debian) PKGS=(python3-pyqt5 python3-pil python3-evdev libfreetype-dev playerctl pulseaudio-utils libusb-dev build-essential pkg-config cmake curl ca-certificates)
+    debian) PKGS=(python3-pyqt5 python3-pil python3-evdev libfreetype-dev playerctl libnotify-bin pulseaudio-utils libusb-dev build-essential pkg-config cmake curl ca-certificates)
             # "install ok installed" only: `dpkg -s` also succeeds for removed-but-not-purged packages
             have() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
             APT_UPDATED=0
             apt_update_once() { [ "$APT_UPDATED" = 1 ] || { $SUDO apt-get update -qq || true; APT_UPDATED=1; }; }
             inst() { apt_update_once && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"; } ;;
-    fedora) PKGS=(python3-qt5 python3-pillow python3-evdev freetype-devel playerctl pulseaudio-utils libusb-compat-0.1-devel gcc make pkgconf-pkg-config cmake curl)
+    fedora) PKGS=(python3-qt5 python3-pillow python3-evdev freetype-devel playerctl libnotify pulseaudio-utils libusb-compat-0.1-devel gcc make pkgconf-pkg-config cmake curl)
             have() { rpm -q "$1" &>/dev/null || rpm -q --whatprovides "$1" &>/dev/null; }
             inst() { $SUDO dnf install -y "$@"; } ;;
-    suse)   PKGS=(python3-qt5 python3-Pillow python3-evdev freetype2-devel playerctl pulseaudio-utils libusb-compat-devel gcc make pkg-config cmake curl)
+    suse)   PKGS=(python3-qt5 python3-Pillow python3-evdev freetype2-devel playerctl libnotify-tools pulseaudio-utils libusb-compat-devel gcc make pkg-config cmake curl)
             have() { rpm -q "$1" &>/dev/null || rpm -q --whatprovides "$1" &>/dev/null; }
             inst() { $SUDO zypper --non-interactive install "$@"; } ;;
 esac
@@ -366,9 +366,24 @@ render_unit() {
     content=${content//\/usr\/lib\/g510-lcd\//$LIBDIR/}   # this installer's copy (see step 6)
     printf '%s\n' "${content//__PROJECT_DIR__/$esc}" > "$2"
 }
-for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback; do
+for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-doctor; do
     render_unit "services/$svc.service" ~/.config/systemd/user/"$svc.service"
 done
+render_unit services/g510-doctor.path ~/.config/systemd/user/g510-doctor.path
+for watched in /var/lib/pacman/local /var/lib/dpkg/status; do   # keep only what this PC has
+    [ -e "$watched" ] || sed -i "\#^PathChanged=$watched\$#d" ~/.config/systemd/user/g510-doctor.path
+done
+# The media Next/Previous fallback now runs inside the macro daemon. Retire its
+# older stand-alone units BEFORE the daemon restarts, so two copies never act
+# on one key press (media-skip-fallback = hand-installed 2026-11-30, PR #21 unit).
+for old in media-skip-fallback g510-media-fallback; do
+    if [ -f ~/.config/systemd/user/$old.service ]; then
+        systemctl --user disable --now $old.service 2>/dev/null || true
+        rm -f ~/.config/systemd/user/$old.service
+        echo "  [ok]      removed the old stand-alone $old service"
+    fi
+done
+rm -f ~/.local/bin/media-skip-fallback
 systemctl --user daemon-reload
 systemctl --user enable --now ydotool.service || true   # starts properly once you're in 'input' (re-login)
 systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
@@ -377,17 +392,12 @@ systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-mac
 systemctl --user restart g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
 systemctl --user enable g510-backlight-restore.service
 systemctl --user start g510-backlight-restore.service || true   # colour now; again at every login
-# Media Next/Previous fallback (2026-11-30, G510_README.md Media Keys Fix #5).
-# Replaces the hand-installed copy from that day (~/.local/bin/media-skip-fallback)
-# so the two never both act on one key press.
-if [ -f ~/.config/systemd/user/media-skip-fallback.service ]; then
-    systemctl --user disable --now media-skip-fallback.service 2>/dev/null || true
-    rm -f ~/.config/systemd/user/media-skip-fallback.service ~/.local/bin/media-skip-fallback
-    systemctl --user daemon-reload
-    echo "  [ok]      replaced the old hand-installed media-skip-fallback helper"
-fi
-systemctl --user enable g510-media-fallback.service
-systemctl --user restart g510-media-fallback.service || true   # needs a desktop session; else starts at next login
+# G510 doctor (2026-11-30, docs/PLAN_DOCTOR.md): after every pacman update
+# (the .path unit: systemd watches, 0 processes while idle) and once at login it
+# checks the setup and shows ONE notification if something broke. Notify only;
+# the app's Check & Fix Problems button does the fixing.
+systemctl --user enable g510-doctor.service
+systemctl --user enable --now g510-doctor.path
 
 echo "=== 8/8: Desktop shortcuts ==="
 DESKTOP_DIR=$(xdg-user-dir DESKTOP 2>/dev/null || true)
@@ -447,15 +457,21 @@ write_shortcut "G510 LCD - View Logs" "g510-lcd-view-logs" \
     "Watch live logs from the keyboard LCD screen and button services" \
     "$(term_cmd "$DIR/scripts/view-logs.sh")" "utilities-terminal"
 
+# (2026-11-30) the short-lived separate "G510 LCD - Doctor" launcher became the
+# app's Check & Fix Problems button -- remove it if an earlier run of this installer made it
+rm -f "$DESKTOP_DIR/G510 LCD - Doctor.desktop" ~/.local/share/applications/g510-lcd-doctor.desktop
+
 write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
     "Open the keyboard LCD project source and files" \
     "xdg-open \"$DIR\"" "folder"
 
 echo ""
 echo "=== Done ==="
-echo "Media Next/Previous: g510-media-fallback.service sends the skip itself when"
-echo "KDE drops it (e.g. Brave + YouTube Music on Plasma 6.8). Nothing to set in"
-echo "Brave -- see G510_README.md, Media Keys Fix #5."
+echo "Media Next/Previous: the macro service sends the skip itself when KDE drops"
+echo "it (e.g. Brave + YouTube Music on Plasma 6.8) -- G510_README.md, Media Keys Fix #5."
+echo "Something broke later (e.g. after an update)? Open the app, click Check & Fix Problems."
+echo ""
+python3 -I "$DIR/src/g510_doctor.py" || true
 echo ""
 if [ "$NEED_RELOGIN" = 1 ]; then
     echo "*** You were just added to the 'input' group: log out and back in"

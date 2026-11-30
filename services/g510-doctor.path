@@ -1,0 +1,13 @@
+[Unit]
+Description=G510s doctor: start the after-update check when the package manager changes packages
+
+[Path]
+# Changes on every install, upgrade or removal; readable by every user, so no
+# root and no polling. The installer keeps only the line for the package manager
+# this PC has (a watch on a missing path would make systemd watch /var/lib).
+PathChanged=/var/lib/pacman/local
+PathChanged=/var/lib/dpkg/status
+Unit=g510-doctor.service
+
+[Install]
+WantedBy=default.target

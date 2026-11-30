@@ -170,6 +170,15 @@ def main():
     the physical M-keys."""
     import select
 
+    # Media Next/Previous fallback (README Media Keys Fix #5): two threads in
+    # this process instead of its own service (~20 MB less). Guarded: a
+    # failure there is logged and never stops the G-keys.
+    try:
+        import g510_media_fallback
+        g510_media_fallback.start(log=lambda s: print(s, flush=True))
+    except Exception as e:
+        print(f"media fallback not started: {e!r}", flush=True)
+
     dev = _wait_for_device(DEVICE_PATH)
     pf = profile_path()
 

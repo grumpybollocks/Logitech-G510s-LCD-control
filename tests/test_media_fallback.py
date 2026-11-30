@@ -142,6 +142,9 @@ lines = [
 class FakeProc:
     stdout = iter(lines)
 
+    def wait(self):
+        return 0
+
 
 real_popen, real_sleep = mf.subprocess.Popen, mf.time.sleep
 ffb = FakeFb()
@@ -162,6 +165,48 @@ finally:
 check(ffb.calls == [("Next", ":1.90")],
       f"bus parser: Next call + its destination seen, PlayPause ignored ({ffb.calls})")
 check(ffb.meta == 1, f"bus parser: one Metadata change, PlaybackStatus ignored ({ffb.meta})")
+
+# 7b. No session bus: dbus-monitor exits at once -> back off, never a 2 s respawn loop.
+class DeadProc:
+    stdout = iter(())
+    def wait(self):
+        return 1
+spawns, sleeps = [], []
+def fake_popen(*a, **k):
+    spawns.append(1)
+    return DeadProc()
+def fake_sleep(s):
+    sleeps.append(s)
+    if len(sleeps) >= 10:
+        raise StopIteration
+mf.subprocess.Popen, mf.time.sleep = fake_popen, fake_sleep
+try:
+    mf.watch_bus(FakeFb())
+except StopIteration:
+    pass
+finally:
+    mf.subprocess.Popen, mf.time.sleep = real_popen, real_sleep
+check(sleeps[:4] == [4, 8, 16, 32] and max(sleeps) == 300 and sum(sleeps) > 1200,
+      f"no session bus -> back-off 4,8,16.. capped at 5 min ({sleeps}), {len(spawns)} spawns in {sum(sleeps)} s")
+def missing(*a, **k):
+    raise FileNotFoundError("dbus-monitor")
+sleeps.clear()
+mf.subprocess.Popen, mf.time.sleep = missing, fake_sleep
+try:
+    mf.watch_bus(FakeFb())
+except StopIteration:
+    pass
+finally:
+    mf.subprocess.Popen, mf.time.sleep = real_popen, real_sleep
+check(sleeps[:3] == [4, 8, 16], f"dbus-monitor not installed -> same back-off, no crash ({sleeps[:3]})")
+
+# 8. Runs inside the macro daemon: a crash in the fallback is logged, never raised.
+logs = []
+def broken(*a):
+    raise RuntimeError("no dbus")
+mf._guard(broken, (), logs.append)
+check(len(logs) == 1 and "no dbus" in logs[0], f"fallback crash is caught + logged, daemon unaffected ({logs})")
+check(not hasattr(mf, "main"), "no stand-alone entry point left (runs only inside the macro daemon)")
 
 print(f"media fallback: {'all passed' if not fails else str(fails) + ' FAILED'}")
 raise SystemExit(1 if fails else 0)
