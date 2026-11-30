@@ -60,6 +60,12 @@ python3 -I ./test_macro_wait.py | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
 echo
 
+# Media Next/Previous fallback (2026-11-30): fake clock, players and bus only
+echo "== test_media_fallback"
+python3 -I ./test_media_fallback.py | sed 's/^/  /'
+[ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
+echo
+
 # FanPilot sensors in the Custom Screens tab (real widgets, offscreen,
 # scratch HOME -- never touches your real g510-lcd data)
 echo "== test_fanpilot_gui"

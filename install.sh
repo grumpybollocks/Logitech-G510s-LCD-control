@@ -366,7 +366,7 @@ render_unit() {
     content=${content//\/usr\/lib\/g510-lcd\//$LIBDIR/}   # this installer's copy (see step 6)
     printf '%s\n' "${content//__PROJECT_DIR__/$esc}" > "$2"
 }
-for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore; do
+for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback; do
     render_unit "services/$svc.service" ~/.config/systemd/user/"$svc.service"
 done
 systemctl --user daemon-reload
@@ -377,6 +377,17 @@ systemctl --user enable g510-lcd-stats.service g510-lcd-buttons.service g510-mac
 systemctl --user restart g510-lcd-stats.service g510-lcd-buttons.service g510-macro-daemon.service
 systemctl --user enable g510-backlight-restore.service
 systemctl --user start g510-backlight-restore.service || true   # colour now; again at every login
+# Media Next/Previous fallback (2026-11-30, G510_README.md Media Keys Fix #5).
+# Replaces the hand-installed copy from that day (~/.local/bin/media-skip-fallback)
+# so the two never both act on one key press.
+if [ -f ~/.config/systemd/user/media-skip-fallback.service ]; then
+    systemctl --user disable --now media-skip-fallback.service 2>/dev/null || true
+    rm -f ~/.config/systemd/user/media-skip-fallback.service ~/.local/bin/media-skip-fallback
+    systemctl --user daemon-reload
+    echo "  [ok]      replaced the old hand-installed media-skip-fallback helper"
+fi
+systemctl --user enable g510-media-fallback.service
+systemctl --user restart g510-media-fallback.service || true   # needs a desktop session; else starts at next login
 
 echo "=== 8/8: Desktop shortcuts ==="
 DESKTOP_DIR=$(xdg-user-dir DESKTOP 2>/dev/null || true)
@@ -442,9 +453,9 @@ write_shortcut "G510 LCD - Project Folder" "g510-lcd-project-folder" \
 
 echo ""
 echo "=== Done ==="
-echo "One thing that can't be scripted: Brave's 'Plasma Integration' extension"
-echo "media-control feature needs to be manually disabled if you use"
-echo "Brave + media keys together (see G510_README.md, MEDIA KEYS FIX #2)."
+echo "Media Next/Previous: g510-media-fallback.service sends the skip itself when"
+echo "KDE drops it (e.g. Brave + YouTube Music on Plasma 6.8). Nothing to set in"
+echo "Brave -- see G510_README.md, Media Keys Fix #5."
 echo ""
 if [ "$NEED_RELOGIN" = 1 ]; then
     echo "*** You were just added to the 'input' group: log out and back in"
