@@ -64,6 +64,7 @@ package() {
   install -Dm755 src/g510_app.py "$pkgdir/usr/lib/$pkgname/src/g510_app.py"
   install -Dm755 src/g510_canvas.py "$pkgdir/usr/lib/$pkgname/src/g510_canvas.py"
   install -Dm755 src/g510_macro_daemon.py "$pkgdir/usr/lib/$pkgname/src/g510_macro_daemon.py"
+  install -Dm755 src/g510_media_fallback.py "$pkgdir/usr/lib/$pkgname/src/g510_media_fallback.py"
   install -Dm755 src/png-to-lcd.py "$pkgdir/usr/lib/$pkgname/src/png-to-lcd.py"
   install -Dm755 src/g510_lcd_stats "$pkgdir/usr/lib/$pkgname/src/g510_lcd_stats"
   install -Dm755 src/g510_lcd_buttons "$pkgdir/usr/lib/$pkgname/src/g510_lcd_buttons"
@@ -81,7 +82,11 @@ EOF
   # `systemctl --global enable`); the other units stay opt-in per user
   install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
   ln -s ../g510-backlight-restore.service "$pkgdir/usr/lib/systemd/user/default.target.wants/g510-backlight-restore.service"
-  for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore; do
+  # media Next/Previous fallback: also on for every user (a fix, not a feature;
+  # it only reads the keyboard and does nothing unless KDE drops a skip)
+  install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+  ln -s ../g510-media-fallback.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/g510-media-fallback.service"
+  for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-media-fallback; do
     install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/$svc.service" < \
       <(sed "s|__PROJECT_DIR__|/usr/lib/$pkgname|g" "services/$svc.service")
   done

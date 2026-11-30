@@ -46,6 +46,13 @@ it's gone from GitHub now.
   when the LCD is unplugged, plus `tests/run-tests.sh`. Opened as a
   draft PR; merges into `main` after the physical check on the real
   keyboard (see G510_README.md, Current Status).
+- **`feat/media-key-fallback`** (2026-11-30) -- media Next/Previous
+  stopped working for YouTube Music in Brave after the Plasma 6.8.2
+  update (KDE drops them). New `g510-media-fallback.service` sends the
+  skip itself when KDE doesn't; installed by `install.sh` and the
+  package. The same logic was hand-installed on the real keyboard's PC
+  first and confirmed working there. Draft PR; see G510_README.md, Media
+  Keys Fix #5.
 
 ## Historical / frozen branches (kept for reference, not deleted)
 
