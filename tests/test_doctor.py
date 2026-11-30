@@ -25,7 +25,7 @@ class Fake:
     """A healthy Tria by default; tests break one thing at a time."""
 
     def __init__(self, **kw):
-        self.usb = "Bus 003 Device 003: ID 046d:c22e Logitech, Inc. G510 Gaming Keyboard onboard audio"
+        self.usb = ["046d:c22e", "046d:c52b"]   # sysfs idVendor:idProduct pairs
         self.groups = "alextria wheel input"
         self.udev = "# /etc/udev/rules.d/99-g510-lcd.rules\nKERNEL==...\n"
         self.udev_rc = 0
@@ -41,13 +41,14 @@ class Fake:
         self.pkg = "plasma-workspace 6.8.2-1\nlinux618 6.18.1-1\nfirefox 140-1\n"
         self.old_pkg = False
         self.fallback_child = True
+        self.pm = "pacman"
         self.ran = []
         self.__dict__.update(kw)
 
     def run(self, *a):
         self.ran.append(a)
-        if a == ("lsusb",):
-            return 0, self.usb
+        if a[0] == "lsusb":
+            raise AssertionError("lsusb must not be needed (usbutils isn't always installed)")
         if a == ("id", "-nG"):
             return 0, self.groups
         if a == ("udevadm", "cat"):
@@ -71,20 +72,30 @@ class Fake:
         if a[0] == "pgrep":
             return (0, "999") if self.fallback_child else (1, "")
         if a == ("pacman", "-Q"):
-            return 0, self.pkg
+            return (0, self.pkg) if self.pm == "pacman" else (127, "")
+        if a[0] == "dpkg-query":
+            return (0, self.pkg) if self.pm == "dpkg" else (127, "")
         if a == ("pacman", "-Q", "g510-lcd"):
             return (0, "g510-lcd 1.1-1") if self.old_pkg else (1, "")
         raise AssertionError(a)
 
+    def _all_files(self):
+        f = dict(self.files)
+        for n, pair in enumerate(self.usb):
+            v, p = pair.split(":")
+            f[f"/sys/bus/usb/devices/3-{n}/idVendor"] = v + "\n"
+            f[f"/sys/bus/usb/devices/3-{n}/idProduct"] = p.upper() if n % 2 else p   # case must not matter
+        return f
+
     def exists(self, p):
-        return p in self.files
+        return p in self._all_files()
 
     def read(self, p):
-        return self.files.get(p, "")
+        return self._all_files().get(p, "")
 
     def glob(self, pat):
         import fnmatch
-        return [f for f in self.files if fnmatch.fnmatch(f, pat)]
+        return [f for f in self._all_files() if fnmatch.fnmatch(f, pat)]
 
     def doc(self):
         return d.Doctor(run=self.run, exists=self.exists, read=self.read, globber=self.glob)
@@ -104,8 +115,8 @@ check(bad(h) == [], f"healthy fake -> no problems ({bad(h)})")
 
 # 2. Each check fails on its own bad input.
 cases = [
-    ("keyboard unplugged", dict(usb="Bus 001 Device 002: ID 046d:c52b Unifying"), ("keyboard", "ACTION")),
-    ("headset-jack ID c22d also counts as connected", dict(usb="ID 046d:c22d Logitech"), None),
+    ("keyboard unplugged", dict(usb=["046d:c52b"]), ("keyboard", "ACTION")),
+    ("headset-jack ID c22d also counts as connected", dict(usb=["046d:c52b", "046d:c22d"]), None),
     ("driver not loaded", dict(files={k: v for k, v in Fake().files.items() if k != "/sys/module/hid_lg_g15"}),
      ("driver", "ACTION")),
     ("driver blacklisted", dict(files={**Fake().files, "/etc/modprobe.d/bad.conf": "blacklist hid_lg_g15\n"}),
@@ -136,7 +147,7 @@ for label, kw, want in cases:
         check(want in got, f"{label} -> {want[1]} on '{want[0]}' ({got})")
 
 # 3. Unplugged keyboard: no follow-on device alarms (one clear message, not five).
-f = Fake(usb="nothing")
+f = Fake(usb=[])
 names = [n for n, _ in bad(f)]
 check("LCD device" not in names and "Stop->Play/Pause" not in names,
       f"unplugged -> only the keyboard line, no follow-on alarms ({names})")
@@ -198,10 +209,32 @@ b.pkg = b.pkg.replace("6.8.4-1", "6.8.5-1")
 r6 = d.after_update(b.doc(), state=tmp, wait_lock=False, notify=note)
 check(r6 == "same-problems" and len(sent) == 1, f"same problem after the next update -> no repeat ({r6})")
 check((tmp / "last-report.txt").exists(), "after-update report saved for the launcher")
-f = Fake(pkg="")
-f.run = lambda *a: (1, "") if a == ("pacman", "-Q") else Fake.run(f, *a)
-check(d.after_update(f.doc(), state=Path(tempfile.mkdtemp()), wait_lock=False, notify=note) == "no-pacman",
-      "no pacman (other distro) -> quietly does nothing")
+f = Fake(pm="none")
+check(d.after_update(f.doc(), state=Path(tempfile.mkdtemp()), wait_lock=False, notify=note) == "no-package-manager",
+      "neither pacman nor dpkg (Fedora/openSUSE) -> quietly does nothing")
+
+# 6b. Debian/Ubuntu: same flow through dpkg-query, Debian package names watched.
+deb_state, deb_sent = Path(tempfile.mkdtemp()), []
+u = Fake(pm="dpkg", pkg="python3-evdev 1.6.1-1\nlinux-image-6.8.0-49-generic 6.8.0-49.49\nfirefox 1:1snap1\n")
+r1 = d.after_update(u.doc(), state=deb_state, wait_lock=False, notify=lambda t, b: deb_sent.append(t))
+u.pkg = u.pkg.replace("1.6.1-1", "1.7.0-1")
+u.remap = "nothing"
+r2 = d.after_update(u.doc(), state=deb_state, wait_lock=False, notify=lambda t, b: deb_sent.append(t))
+check((r1, r2) == ("first-run", "notified") and "python3-evdev" in deb_sent[0],
+      f"Ubuntu: python3-evdev update + problem -> notified via dpkg ({r1}, {r2}, {deb_sent})")
+check(set(d.package_snapshot(u.run)) == {"python3-evdev", "linux-image-6.8.0-49-generic"},
+      "Ubuntu: watched names matched, firefox ignored")
+
+# 6c. notify-send missing -> no crash (report still saved).
+real = d.subprocess.run
+d.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("notify-send"))
+try:
+    d._notify("t", "b")
+    check(True, "notify-send missing -> no crash")
+except Exception as e:
+    check(False, f"notify-send missing -> crashed: {e!r}")
+finally:
+    d.subprocess.run = real
 check(len(sent) == 1, "after-update never changed anything or notified extra (notify only)")
 check(not any(a[:3] in (("systemctl", "--user", "enable"), ("systemctl", "--user", "restart")) for a in b.ran),
       "after-update never runs a fix")

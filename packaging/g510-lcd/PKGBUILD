@@ -1,12 +1,13 @@
 # Maintainer: grumpybollocks
 pkgname=g510-lcd
 pkgver=1.1
-pkgrel=5
+pkgrel=6
 pkgdesc="LCD stats screen, custom dashboards, backlight, and G-key macros for the Logitech G510s Gaming Keyboard"
 arch=('x86_64')   # ships compiled binaries (g510_lcd_stats, g510_lcd_buttons)
 url="https://github.com/grumpybollocks/Logitech-G510s-LCD-control"
 license=('MIT')
 depends=('python' 'python-pyqt5' 'python-pillow' 'python-evdev' 'ydotool' 'freetype2' 'playerctl' 'libpulse' 'libg15' 'libg15render')
+optdepends=('libnotify: desktop notification when an update breaks something (the app Repair button works without it)')
 makedepends=('pkgconf')
 # The source repo is private while the app is being finished, and this
 # exact tag doesn't exist yet either -- v1.1 is built but deliberately
@@ -88,7 +89,9 @@ EOF
   install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
   ln -s ../g510-doctor.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/g510-doctor.service"
   ln -s ../g510-doctor.path "$pkgdir/usr/lib/systemd/user/default.target.wants/g510-doctor.path"
-  install -Dm644 services/g510-doctor.path "$pkgdir/usr/lib/systemd/user/g510-doctor.path"
+  # Arch package: pacman only (drop the dpkg watch, it would watch /var/lib)
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/g510-doctor.path" < \
+    <(sed '\#^PathChanged=/var/lib/dpkg/status$#d' services/g510-doctor.path)
   for svc in g510-lcd-stats g510-lcd-buttons g510-macro-daemon g510-backlight-restore g510-doctor; do
     install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/$svc.service" < \
       <(sed "s|__PROJECT_DIR__|/usr/lib/$pkgname|g" "services/$svc.service")

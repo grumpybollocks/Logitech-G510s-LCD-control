@@ -33,8 +33,10 @@ STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
 SERVICES = ["g510-lcd-stats", "g510-lcd-buttons", "g510-macro-daemon", "ydotool"]
 G510_IDS = ("046d:c22d", "046d:c22e")
 LEAK_MB = 200          # g510_lcd_stats is ~3-6 MB when healthy (g510-watch); the 2026 leak was +1 GB/h
-WATCHED = re.compile(r"^(plasma-workspace|kglobalacceld|plasma-browser-integration|linux\d*|linux-lts|"
-                     r"libg15\S*|python-evdev|python|ydotool|playerctl|brave-browser|systemd|kwin)$")
+# package names on Arch and Debian/Ubuntu whose updates have broken (or could break) the G510 setup
+WATCHED = re.compile(r"^(plasma-workspace|kglobalacceld|kglobalaccel\S*|plasma-browser-integration|"
+                     r"linux\d*|linux-lts|linux-image-\S+|libg15\S*|python3?-evdev|python3?|ydotool|"
+                     r"playerctl|brave-browser|systemd|kwin|kwin-wayland|kwin-x11)$")
 RESTART_WARN = 5
 
 
@@ -76,8 +78,10 @@ class Doctor:
 
     # ---------------- checks ----------------
     def keyboard(self):
-        usb = self.out("lsusb")
-        ids = [i for i in G510_IDS if i in usb]
+        # straight from sysfs: no lsusb/usbutils needed (not installed everywhere)
+        present = {f"{self.read(v).strip()}:{self.read(v[:-8] + 'idProduct').strip()}".lower()
+                   for v in self.glob("/sys/bus/usb/devices/*/idVendor")}
+        ids = [i for i in G510_IDS if i in present]
         if ids:
             return Check("OK", "keyboard", f"connected ({', '.join(ids)})")
         return Check("ACTION", "keyboard", "no G510 on USB (046d:c22d / c22e)",
@@ -238,24 +242,31 @@ def report(checks):
 
 
 def package_snapshot(run):
-    rc, txt = run("pacman", "-Q")
-    if rc != 0:
-        return None
-    return {n: v for n, v in (l.split()[:2] for l in txt.splitlines() if len(l.split()) >= 2)
-            if WATCHED.match(n)}
+    """Watched packages -> version, from pacman (Arch) or dpkg (Debian/Ubuntu); None if neither."""
+    for cmd in (("pacman", "-Q"), ("dpkg-query", "-W", "-f", "${Package} ${Version}\n")):
+        rc, txt = run(*cmd)
+        if rc == 0:
+            return {n: v for n, v in (l.split()[:2] for l in txt.splitlines() if len(l.split()) >= 2)
+                    if WATCHED.match(n)}
+    return None
+
+
+# pacman's lock exists only while it runs; dpkg's lock file always exists, so on
+# Debian we just wait a fixed quiet time (apt usually ends with many dpkg runs).
+LOCKS = ("/var/lib/pacman/db.lck",)
 
 
 def after_update(doc, state=STATE_DIR, wait_lock=True, notify=None, sleep=time.sleep):
-    """Returns 'unchanged' | 'first-run' | 'ok' | 'notified' | 'same-problems' | 'no-pacman'."""
-    if wait_lock:   # pacman still running -> wait for it to finish (max 15 min), then 5 s quiet
+    """Returns 'unchanged' | 'first-run' | 'ok' | 'notified' | 'same-problems' | 'no-package-manager'."""
+    if wait_lock:   # package manager still running -> wait (max 15 min), then 5 s quiet
         for _ in range(900):
-            if not os.path.exists("/var/lib/pacman/db.lck"):
+            if not any(os.path.exists(lk) for lk in LOCKS):
                 break
             sleep(1)
         sleep(5)
     snap = package_snapshot(doc.run)
     if snap is None:
-        return "no-pacman"
+        return "no-package-manager"
     state.mkdir(parents=True, exist_ok=True)
     sfile, nfile = state / "packages.json", state / "notified"
     old = json.loads(sfile.read_text()) if sfile.exists() else None
@@ -283,8 +294,11 @@ def after_update(doc, state=STATE_DIR, wait_lock=True, notify=None, sleep=time.s
 
 
 def _notify(title, body):
-    subprocess.run(["notify-send", "-a", "G510 doctor", "-i", "input-keyboard", title, body],
-                   capture_output=True, timeout=10)
+    try:   # notify-send (libnotify) is optional: without it the report file is still written
+        subprocess.run(["notify-send", "-a", "G510 doctor", "-i", "input-keyboard", title, body],
+                       capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        print(f"{title}\n{body}")   # lands in: journalctl --user -u g510-doctor
 
 
 def repair(doc=None, settle=2.0):

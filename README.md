@@ -23,6 +23,12 @@ half-broken, so this talks to the keyboard directly.
   replug.
 - **G-key macros** (G1–G18) on three profiles (M1/M2/M3): recorded
   keystrokes or shell commands.
+- **Media keys that keep working** — if your desktop drops Next/Previous
+  for a player (it happens with YouTube Music in Brave on KDE Plasma 6.8),
+  the skip is sent anyway.
+- **One-click Repair** — a button in the app checks the whole setup,
+  restarts whatever stopped, and tells you exactly what's left. After a
+  system update it checks by itself and notifies you only if something broke.
 - **Runs as your normal user** as three small background services,
   starts at login, and survives unplugging the keyboard or its headset.
 
@@ -49,6 +55,23 @@ systemctl --user status g510-lcd-stats g510-lcd-buttons g510-macro-daemon
 
 All three should say `active (running)`. If the LCD stays blank,
 unplug and replug the keyboard once.
+
+### Something stopped working?
+
+Open the app and click **Repair** (top toolbar). It checks the keyboard
+on USB, the kernel driver, your `input` group, the udev rule, the LCD
+device, the media-key remap, every service and the media keys, restarts
+whatever stopped, and lists any step left for you (for example "log out
+and back in" or a command to run as root). It never asks for root
+itself. Without the app (e.g. over SSH): `python3 src/g510_doctor.py`
+prints the same report without changing anything.
+
+After every package update (pacman on Arch, apt/dpkg on Ubuntu/Debian)
+the same check runs by itself and shows **one** desktop notification
+only if something broke; the last report is in
+`~/.local/state/g510-doctor/last-report.txt`. Nothing of this runs while
+idle: systemd watches the package database, and the app loads the check
+only when you click.
 
 ### What your PC needs
 
@@ -86,7 +109,8 @@ What the installer adds, and why:
 | the app, image import, reading the G-keys | `python-pyqt5`, `python-pillow`, `python-evdev` | `python3-pyqt5`, `python3-pil`, `python3-evdev` |
 | replaying macro keystrokes | `ydotool` | built from source (see above) |
 | the LCD's label font | `freetype2` | `libfreetype-dev` |
-| song title / artist / time | `playerctl` | `playerctl` |
+| song title / artist / time, media-key fallback | `playerctl` | `playerctl` |
+| the after-update notification | `libnotify` | `libnotify-bin` |
 | the audio visualizer | `libpulse` (`parec`) | `pulseaudio-utils` |
 | building the C programs | `base-devel`, `pkgconf` | `build-essential`, `pkg-config`, `libusb-dev`, `cmake` |
 | the LCD drawing library | `libg15`, `libg15render` (AUR) | built from source (see above) |
@@ -175,7 +199,11 @@ Three small programs run as systemd `--user` services:
 | --- | --- |
 | `g510-lcd-stats` (C) | draws every LCD screen and sends it to `/dev/g510-lcd` |
 | `g510-lcd-buttons` (C) | listens to L1–L5 on `/dev/g510-keys` and switches screens |
-| `g510-macro-daemon` (Python) | listens to G1–G18 and M1–M3 and replays macros through `ydotool` |
+| `g510-macro-daemon` (Python) | listens to G1–G18 and M1–M3 and replays macros through `ydotool`; also sends media Next/Previous when the desktop drops them |
+
+Plus `g510-doctor.path`: not a running program — systemd starts the
+one-shot check (`src/g510_doctor.py`) only when the package database
+changes, and once at login.
 
 The app (`src/g510_app.py`) is the editor: backlight, macros and the
 Custom Screens builder. Its previews are rendered by the same C
@@ -195,7 +223,9 @@ keyboard or your saved settings.
 - Public, MIT-licensed, in daily use on the developer's own G510s.
 - Changes land on `main` through pull requests and are confirmed on
   the real keyboard.
-- Not on the AUR yet (a PKGBUILD lives in `packaging/`).
+- Not on the AUR yet. A PKGBUILD lives in `packaging/`; it builds from a
+  release tag that hasn't been published yet, so for now install with
+  `./install.sh`.
 
 ## Docs
 
