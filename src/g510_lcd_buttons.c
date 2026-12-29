@@ -7,6 +7,7 @@
 #include <sys/ioctl.h>
 #include <errno.h>
 #include <linux/input.h>
+#include "faces_state.h"
 
 #define NUM_SCREENS 2
 
@@ -96,6 +97,22 @@ static void log_button(const char *name) {
     strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", localtime(&now));
     fprintf(f, "[%s] %s pressed\n", buf, name);
     fclose(f);
+}
+
+/* the key of the screen that is already shown: its next face, remembered over a restart */
+static void next_face(int screen) {
+    int f[4];
+    faces_read(f);
+    f[screen - 2] = (f[screen - 2] + 1) % FACE_COUNT[screen - 2];
+    char dir[256], tmp[300];
+    snprintf(dir, sizeof(dir), "%s", faces_path());
+    *strrchr(dir, '/') = 0;
+    mkdir_p(dir);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", faces_path());
+    FILE *out = fopen(tmp, "w");
+    if (!out) return;
+    fprintf(out, "%d %d %d %d\n", f[0], f[1], f[2], f[3]);
+    if (fclose(out) == 0) rename(tmp, faces_path());
 }
 
 #define DEBOUNCE_MS 400
@@ -217,7 +234,8 @@ int main(void) {
         if (ev.code == 696) { /* L1: cycle stats/clock, or return to stats from a test screen */
             int cur = read_screen();
             write_screen(cur >= 2 ? 0 : (cur + 1) % NUM_SCREENS);
-        } else { /* L2-L5: show a test screen confirming the press, and log it */
+        } else { /* L2-L5: their screen; pressed again: its next face */
+            if (read_screen() == ev.code - 695) next_face(ev.code - 695);   /* before write_screen: that wakes the display */
             write_screen(ev.code - 695); /* 697->2, 698->3, 699->4, 700->5 */
             log_button(key_name(ev.code));
         }

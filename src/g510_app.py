@@ -338,6 +338,14 @@ def read_active_screen_num():
         return 0
     return s if 0 <= s <= 5 else 0
 
+def read_faces():
+    """The face each of L2-L5 shows, 0 = your own screen (faces_state.h)."""
+    try:
+        faces = [int(x) for x in (DATA_DIR / "faces").read_text().split()]
+    except (OSError, ValueError):
+        faces = []
+    return faces if len(faces) == 4 else [0, 0, 0, 0]
+
 COLOR_RGB = {
     "Blue-Violet": (110, 0, 255),
     "Red": (255, 0, 0),
@@ -1042,7 +1050,7 @@ class KeyboardTab(QWidget):
         win = self.window()
         if not self.isVisible() or (win is not None and win.isMinimized()):
             return
-        pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas")
+        pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas", live=True)
         if pixmap is not None:
             self.canvas.set_lcd_pixmap(pixmap)
 
@@ -1585,8 +1593,10 @@ def _private_preview_dir():
     return _PREVIEW_DIR
 
 
-def render_preview(screen_num, tag="app"):
-    """Runs the same C binary that draws the real LCD, in one-shot
+def render_preview(screen_num, tag="app", live=False):
+    """live: with the face the L key was pressed to, not your own screen.
+
+    Runs the same C binary that draws the real LCD, in one-shot
     --preview mode, and returns (QPixmap, bounds, err) -- the pixmap is
     guaranteed pixel-identical to what the real screen shows, since
     it's the same drawing code. bounds is real per-element pixel
@@ -1608,7 +1618,7 @@ def render_preview(screen_num, tag="app"):
     meta_path = Path(str(out_path) + ".meta")
     try:
         result = subprocess.run(
-            [str(STATS_BINARY), "--preview", str(screen_num), str(out_path)],
+            [str(STATS_BINARY), "--preview", str(screen_num), str(out_path), *(["live"] if live else [])],
             capture_output=True, text=True, timeout=5,
         )
         if result.returncode != 0:
@@ -2909,7 +2919,11 @@ class CustomScreensTab(QWidget):
         num = 1 if self.current_screen == "L1" else int(self.current_screen[1])
         runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
         tmp = runtime / "g510lcd_screen.tmp"
+        faces = read_faces()
         try:
+            if num >= 2 and faces[num - 2]:   # the screen edited here, not the face the key was pressed to
+                faces[num - 2] = 0
+                atomic_write_text(DATA_DIR / "faces", " ".join(map(str, faces)) + "\n")
             tmp.write_text(f"{num}\n")
             os.replace(tmp, runtime / "g510lcd_screen")
         except OSError as e:
@@ -2922,7 +2936,7 @@ class CustomScreensTab(QWidget):
         shown = {0: "Stats", 1: "L1 · Clock"}.get(live, f"L{live}")
         self.on_keyboard_label.setText(f"Keyboard shows: {shown}")
         here = 1 if self.current_screen == "L1" else int(self.current_screen[1])
-        self.show_on_kb_btn.setEnabled(live != here)
+        self.show_on_kb_btn.setEnabled(live != here or (here >= 2 and read_faces()[here - 2] != 0))
 
     def refresh_preview(self):
         # Image resize regen now happens on a background worker (see

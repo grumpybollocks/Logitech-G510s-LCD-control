@@ -2523,6 +2523,8 @@ static void draw_custom_screen(g15canvas *c, int screen_num) {
     for (int i = 0; i < cs->visualizer_count; i++) draw_visualizer_element(c, &cs->visualizers[i]);
 }
 
+#include "faces.h"
+
 /* The live loop publishes its CPU% (1x/s, tmpfs) so --preview can show
    the same number without sleeping 50 ms for a second /proc/stat sample
    -- the GUI renders previews synchronously, up to ~8x/s while dragging. */
@@ -2702,6 +2704,14 @@ int main(int argc, char **argv) {
     if (argc >= 3 && strcmp(argv[1], "--preview") == 0) {
         int screen = atoi(argv[2]);
         const char *outpath = argc >= 4 ? argv[3] : "/tmp/g510_preview.ppm";
+        /* 5th word: a face number, or "live" = the one the keyboard shows; without it your own screen (the editor) */
+        int face = 0;
+        if (argc >= 5 && screen >= 2 && screen <= 5) {
+            int f[4];
+            faces_read(f);
+            face = strcmp(argv[4], "live") == 0 ? f[screen - 2] : atoi(argv[4]);
+            if (face < 0 || face >= FACE_COUNT[screen - 2]) face = 0;
+        }
         g15canvas canvas G15_CANVAS_AUTO = {0};
         g15r_initCanvas(&canvas);
         /* (2026-11-10) The GUI runs this every 0.12-2 s. playerctl used
@@ -2710,17 +2720,20 @@ int main(int argc, char **argv) {
            the LCD shows. Now media only when this screen shows it, and
            CPU% from two samples 50 ms apart only when it's displayed. */
         load_custom_screens();
-        if ((screen == 0 || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
+        if ((screen == 0 || (screen == 4 && face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
             /* live service not running: two samples of our own, 50 ms apart */
             update_cpu_percent();
             usleep(50000);
             update_cpu_percent();
         }
         update_net_speed();
-        if (screen_uses(screen, "MEDIA_")) update_media_info();
+        if (face ? screen == 5 : screen_uses(screen, "MEDIA_")) update_media_info();
         viz_set_preview_placeholder();
         if (screen == 1) draw_clock_screen(&canvas);
-        else if (screen >= 2 && screen <= 5) {
+        else if (face) {
+            face_history_tick();
+            draw_face(&canvas, screen, face);
+        } else if (screen >= 2 && screen <= 5) {
             draw_custom_screen(&canvas, screen);
             write_bounds_meta(outpath);
         } else draw_stats_screen(&canvas);
@@ -2769,9 +2782,11 @@ int main(int argc, char **argv) {
            and query media only while it has a MEDIA_* element (L5). */
         int screen = read_screen();
         custom_screen_t *cur_cs = (screen >= 2 && screen <= 5) ? &custom_screens[screen - 2] : NULL;
-        int need_viz = cur_cs && cur_cs->visualizer_count > 0;
-        int need_media = 0;
-        if (cur_cs) {
+        int faces[4], face = 0;
+        if (cur_cs) { faces_read(faces); face = faces[screen - 2]; }
+        int need_viz = face ? screen == 2 : cur_cs && cur_cs->visualizer_count > 0;
+        int need_media = face && screen == 5;
+        if (cur_cs && !face) {
             for (int i = 0; i < cur_cs->count; i++) {
                 if (strncmp(cur_cs->elements[i].sensor, "MEDIA_", 6) == 0) { need_media = 1; break; }
             }
@@ -2786,6 +2801,7 @@ int main(int argc, char **argv) {
             update_cpu_percent();
             update_net_speed();
             publish_cpu();
+            face_history_tick();
             /* MAXTEMP used to update only while the stats screen was shown */
             int t = get_cpu_temp_c();
             if (t > max_temp_seen) max_temp_seen = t;
@@ -2799,6 +2815,13 @@ int main(int argc, char **argv) {
             draw_clock_screen(&canvas);
             send_frame(&canvas);
             sleep_or_screen_change(ms_to_next_second());
+            continue;
+        }
+        if (face) {
+            draw_face(&canvas, screen, face);
+            send_frame(&canvas);
+            if (need_viz) usleep(50000);
+            else sleep_or_screen_change(ms_to_next_second());
             continue;
         }
         if (screen >= 2 && screen <= 5) {

@@ -26,6 +26,11 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
+- **More faces behind every key** — press the same L key again: L2 a
+  mirrored equalizer and two needles, L3 a big clock and a watch, L4 heat
+  dials, a CPU graph and a network graph, L5 the song in large and a
+  cassette whose tape follows the song. One more press and your own screen
+  is back; each key remembers its face.
 - **A little Winamp on your keyboard** — equalizer bars for whatever's
   playing, plus the song title, artist and elapsed time.
 - **RGB backlight** colour and brightness, restored on every boot and
