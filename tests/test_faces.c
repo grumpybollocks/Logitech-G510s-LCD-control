@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
         snprintf(g_media_elapsed, sizeof(g_media_elapsed), "%s", songs[s][2]);
         for (int i = 0; i < FACE_HIST; i++) {
             g_cpu_pct = s == 1 ? 0 : 50 + 45 * sin(i / 9.0) * sin(i / 23.0); g_net_down_kbps = s == 1 ? 0 : 2000 * fabs(sin(i / 17.0)) * (s == 3 ? 1e6 : 1); g_net_up_kbps = g_net_down_kbps / 3;
-            face_history_tick();
+            face_history_tick(1);
         }
         for (int i = 0; i < VIZ_NUM_BARS; i++) g_viz_bars[i] = s == 1 ? 0 : (s == 3 ? 99 : 0.045 * exp(-i / 12.0));
         for (int screen = 2; screen <= 5; screen++)
@@ -60,6 +60,9 @@ int main(int argc, char **argv) {
     }
     CHECK(ok, "every face draws something with ordinary, missing and absurd data");
     CHECK(n == 9 && !alike, "%d faces, no two alike", n);
+    g_cpu_pct = 11; face_history_tick(1); g_cpu_pct = 77; face_history_tick(2);
+    CHECK(g_hist_cpu[FACE_HIST - 1] == 77 && g_hist_cpu[FACE_HIST - 2] == 77 && g_hist_cpu[FACE_HIST - 3] == 11, "2 s between two calls = 2 columns");
+    face_history_tick(1000000); CHECK(g_hist_cpu[0] == 77, "after a long sleep of the PC: full width, no endless loop");
     printf("\nfaces: %d passed, %d failed\n", passes, fails);
     return fails ? 1 : 0;
 }

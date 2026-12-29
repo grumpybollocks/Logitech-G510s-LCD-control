@@ -5,11 +5,14 @@
 #define FACE_HIST 156                       /* one column a second */
 static double g_hist_cpu[FACE_HIST], g_hist_down[FACE_HIST], g_hist_up[FACE_HIST];
 
-static void face_history_tick(void) {       /* once a second, whatever is on screen */
+static void face_history_tick(long seconds) {   /* one column for every second since the last call: the stats screen calls every 2 s */
+    if (seconds > FACE_HIST) seconds = FACE_HIST;
+    while (seconds-- > 0) {
     for (int i = 1; i < FACE_HIST; i++) {
         g_hist_cpu[i - 1] = g_hist_cpu[i]; g_hist_down[i - 1] = g_hist_down[i]; g_hist_up[i - 1] = g_hist_up[i];
     }
     g_hist_cpu[FACE_HIST - 1] = g_cpu_pct; g_hist_down[FACE_HIST - 1] = g_net_down_kbps; g_hist_up[FACE_HIST - 1] = g_net_up_kbps;
+    }
 }
 
 static void px(g15canvas *c, int x, int y, int on) {

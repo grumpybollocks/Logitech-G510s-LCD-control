@@ -2731,7 +2731,7 @@ int main(int argc, char **argv) {
         viz_set_preview_placeholder();
         if (screen == 1) draw_clock_screen(&canvas);
         else if (face) {
-            face_history_tick();
+            face_history_tick(1);
             draw_face(&canvas, screen, face);
         } else if (screen >= 2 && screen <= 5) {
             draw_custom_screen(&canvas, screen);
@@ -2801,7 +2801,9 @@ int main(int argc, char **argv) {
             update_cpu_percent();
             update_net_speed();
             publish_cpu();
-            face_history_tick();
+            static time_t history_at = 0;
+            face_history_tick(history_at ? (long)(now_t - history_at) : 1);
+            history_at = now_t;
             /* MAXTEMP used to update only while the stats screen was shown */
             int t = get_cpu_temp_c();
             if (t > max_temp_seen) max_temp_seen = t;
