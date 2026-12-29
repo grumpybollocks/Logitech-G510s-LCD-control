@@ -15,8 +15,9 @@ static void face_history_tick(long seconds) {   /* one column for every second s
     }
 }
 
+static int g_clip_top = 0, g_clip_bottom = G15_LCD_HEIGHT;      /* rows a turning figure may use */
 static void px(g15canvas *c, int x, int y, int on) {
-    if (x >= 0 && x < G15_LCD_WIDTH && y >= 0 && y < G15_LCD_HEIGHT) g15r_setPixel(c, x, y, on);
+    if (x >= 0 && x < G15_LCD_WIDTH && y >= g_clip_top && y < g_clip_bottom) g15r_setPixel(c, x, y, on);
 }
 static void block(g15canvas *c, int x, int y, int w, int h) {
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) px(c, x + i, y + j, 1);
@@ -218,6 +219,135 @@ static void face_tape(g15canvas *c) {       /* a cassette: the tape goes from th
     words(c, g_media_elapsed, G15_TEXT_MED, 72, 34, 0);
 }
 
+/* ---- the Airbus: two altimeters for the heat (L4) and a clock with a time tape (L3) ---- */
+static void wipe(g15canvas *c, int x, int y, int w, int h) {
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) px(c, x + i, y + j, 0);
+}
+
+typedef struct { double at, speed; int set; } servo_t;
+/* moves like the motor of an instrument: speeds up, brakes, never past its goal */
+static double servo(servo_t *s, double goal, double dt, double rate) {
+    if (!s->set) { s->at = goal; s->speed = 0; s->set = 1; }
+    double off = s->at - goal, push = (s->speed + rate * off) * dt, e = exp(-rate * dt);
+    s->at = goal + (off + push) * e; s->speed = (s->speed - rate * push) * e;
+    return s->at;
+}
+
+/* a figure on a turning reel: the next one comes from above; the tens turn only while the last figure goes from 9 to 0 */
+static void reels(g15canvas *c, double v, int right, int mid, int w, int h, int thick) {
+    double pos[3] = {v, floor(v / 10) + fmax(0, fmod(v, 10) - 9), floor(v / 100) + fmax(0, fmod(v, 100) - 99)};
+    for (int place = 0; place < 3; place++)
+        for (int k = (int)floor(pos[place]) - 1; k <= (int)floor(pos[place]) + 2; k++)
+            if (k >= 0 && (k || !place) && fabs(pos[place] - k) < 1.6)
+                big_digit(c, k % 10, right - w - place * (w + 2), mid - h / 2 + (int)lround((pos[place] - k) * (h + 4)), w, h, thick);
+}
+
+#define ALT_SECS 41
+typedef struct { servo_t tape, drum, load, rate; int rest, hist[ALT_SECS], seen; } altimeter_t;
+
+static void altimeter(g15canvas *c, altimeter_t *a, int x, const char *name, int temp, double load, int limit, double dt) {
+    const int mid = 21, right = x + 44;
+    char s[12];
+    block(c, x, 42 - (int)lround(servo(&a->load, load < 0 ? 0 : load, dt, 5) * 41 / 100), 2, 43);      /* the load, at the edge */
+    block(c, right, 0, 1, 43);
+    if (temp < 0) { words(c, name, G15_TEXT_LARGE, x + 23, 17, 1); return; }                            /* no reading: no scale */
+    if (!a->seen || abs(temp - a->rest) >= 1) a->rest = temp;
+    double at = servo(&a->tape, temp, dt, 4), turn = servo(&a->drum, a->rest, dt, 7);
+    for (int t = (int)at - 12; t <= at + 12; t++) {
+        int y = (int)lround(mid - (t - at) * 2);
+        if (t < 0 || (t % 2 && t % 5)) continue;
+        block(c, right - (t % 10 == 0 ? 7 : t % 5 == 0 ? 5 : 2), y, t % 10 == 0 ? 7 : t % 5 == 0 ? 5 : 2, 1);
+        if (t % 10 == 0 && abs(y - mid) > 14 && y > 2 && y < 40) { snprintf(s, sizeof(s), "%d", t); words(c, s, G15_TEXT_SMALL, right - 8, y - 2, 2); }
+        }
+    int hot = (int)lround(mid - (limit - at) * 2);                                                      /* too hot from here up: a thick edge */
+    if (hot >= 0) block(c, right + 1, 0, 2, hot > 42 ? 43 : hot + 1);
+    words(c, name, G15_TEXT_SMALL, x + 4, 1, 0);
+    snprintf(s, sizeof(s), "%d%%", (int)lround(load < 0 ? 0 : load)); words(c, s, G15_TEXT_SMALL, x + 4, 37, 0);
+    wipe(c, x + 4, 9, 36, 25);
+    for (int k = 0; k < 2; k++) {                                                                       /* the window, with its nose at the scale */
+        block(c, x + 4, 9 + k, 32, 1); block(c, x + 4, 33 - k, 32, 1); block(c, x + 4 + k, 9, 1, 25);
+        block(c, x + 35 - k, 9, 1, 9); block(c, x + 35 - k, 25, 1, 9);
+        for (int i = 0; i < 4; i++) { px(c, x + 35 + i - k, 18 + i, 1); px(c, x + 35 + i - k, 24 - i, 1); }
+    }
+    g_clip_top = 11; g_clip_bottom = 32;
+    if (turn >= 99.5) reels(c, turn, x + 32, mid, 7, 17, 2); else reels(c, turn, x + (turn < 9.5 ? 25 : 31), mid, 10, 17, 3);
+    g_clip_top = 0; g_clip_bottom = G15_LCD_HEIGHT;
+    if (temp >= limit && time(NULL) % 2) for (int j = 11; j < 32; j++) for (int i = x + 6; i < x + 34; i++) px(c, i, j, !g15r_getPixel(c, i, j));
+    /* climb and descent: degrees a minute, from the last 40 seconds; the arrow is as long as the change */
+    double rate = 0;
+    if (a->seen > 15) { int n = a->seen < ALT_SECS ? a->seen : ALT_SECS; rate = (a->hist[ALT_SECS - 1] - a->hist[ALT_SECS - n]) * 60.0 / (n - 1); }
+    rate = servo(&a->rate, rate, dt, 2);
+    int len = (int)lround((rate < 0 ? -1 : 1) * 19 * (1 - exp(-fabs(rate) / 9))), gx = right + 7;
+    for (int k = -2; k <= 2; k++) block(c, gx - 2, mid + k * 9, k ? 2 : 5, 1);
+    if (abs(len) >= 2) {
+        block(c, gx, len > 0 ? mid - len : mid, 1, abs(len) + 1);
+        for (int k = 0; k < 4; k++) block(c, gx - k, mid - len + (len > 0 ? k : -k), 2 * k + 1, 1);
+    }
+}
+
+static double clock_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+
+static void face_cockpit(g15canvas *c) {
+    static altimeter_t cpu, gpu;
+    static double last, air[2];
+    static long second = -1;
+    static int ct = -1, gt = -1;
+    static double gl;
+    double now = clock_s(), dt = now - last;
+    if (dt > 5) { memset(&cpu, 0, sizeof(cpu)); memset(&gpu, 0, sizeof(gpu)); second = -1; }            /* another screen was shown, or the PC slept */
+    if (dt > 0.3 || dt < 0) dt = 0.05;
+    last = now;
+    if ((long)now != second) {                                                                          /* the sensors once a second, the picture 20 times */
+        second = (long)now;
+        ct = get_cpu_temp_c(); gt = gpu_temp_c(1); if (gt < 0) gt = gpu_temp_c(0);
+        gl = get_gpu_percent();
+        altimeter_t *both[2] = {&cpu, &gpu};
+        for (int i = 0; i < 2; i++) {
+            memmove(both[i]->hist, both[i]->hist + 1, sizeof(int) * (ALT_SECS - 1)); both[i]->hist[ALT_SECS - 1] = i ? gt : ct;
+            if (both[i]->seen < ALT_SECS) both[i]->seen++;
+        }
+    }
+    altimeter(c, &cpu, 0, "CPU", ct, g_cpu_pct, 95, dt); altimeter(c, &gpu, 104, "GPU", gt, gl, 105, dt);
+    /* the aircraft from above; behind each engine the air runs as fast as that side works */
+    static const char *const SHAPE[19] = {
+        "               ##               ", "              ####              ", "              ####              ", "              ####              ",
+        "              ####              ", "        ##    ####    ##        ", "        ##   ######   ##        ", "        ## ########## ##        ",
+        "       ##################       ", "    ########################    ", " ##############################  ", "########      ####      ########",
+        "###           ####           ###", "              ####              ", "              ####              ", "              ####              ",
+        "            ########            ", "           ###    ###           ", "           #        #           "};
+    for (int j = 0; j < 19; j++) for (int i = 0; SHAPE[j][i] && i < 32; i++) if (SHAPE[j][i] == '#') px(c, 65 + i, 3 + j, 1);
+    const double load[2] = {g_cpu_pct, gl < 0 ? 0 : gl};
+    for (int e = 0; e < 2; e++) {
+        air[e] = fmod(air[e] + dt * (2 + load[e] / 5), 6);
+        for (int y = 0; y < 17; y++) if ((int)(y + 60 - air[e]) % 6 < 2 + (int)(load[e] / 40)) px(c, e ? 88 : 73, 16 + y, 1);
+    }
+    char s[16];
+    time_t t = time(NULL);
+    strftime(s, sizeof(s), "%H:%M", localtime(&t)); words(c, s, G15_TEXT_MED, 81, 35, 1);
+}
+
+static void face_airbus_clock(g15canvas *c, const struct tm *t) {
+    const int d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {7, 28, 57, 78};
+    for (int k = 0; k < 2; k++) { block(c, 0, k, 104, 1); block(c, 0, 27 - k, 104, 1); block(c, k, 0, 1, 28); block(c, 103 - k, 0, 1, 28); }
+    for (int i = 0; i < 4; i++) big_digit(c, d[i], xs[i], 4, 18, 20, 4);
+    block(c, 50, 9, 3, 3); block(c, 50, 17, 3, 3);
+    block(c, 108, 0, 25, 1); block(c, 108, 18, 25, 1); block(c, 108, 0, 1, 19); block(c, 132, 0, 1, 19);
+    big_digit(c, t->tm_sec / 10, 111, 3, 8, 13, 2); big_digit(c, t->tm_sec % 10, 122, 3, 8, 13, 2);
+    char s[16];
+    snprintf(s, sizeof(s), "%d", t->tm_mday); words(c, s, G15_TEXT_LARGE, 148, 1, 1);
+    strftime(s, sizeof(s), "%b", t); words(c, s, G15_TEXT_MED, 148, 11, 1);
+    strftime(s, sizeof(s), "%A", t); words(c, s, G15_TEXT_SMALL, 134, 22, 1);
+    /* the time runs past a pointer: four dots a minute */
+    double at = t->tm_hour * 60 + t->tm_min + t->tm_sec / 60.0;
+    block(c, 0, 30, 160, 1);
+    for (int m = (int)at - 21; m <= at + 21; m++) {
+        int x = (int)lround(80 + (m - at) * 4), day = (m + 1440) % 1440;
+        block(c, x, 31, 1, m % 10 == 0 ? 5 : m % 5 == 0 ? 3 : 1);
+        if (m % 10 == 0) { snprintf(s, sizeof(s), "%02d:%02d", day / 60, day % 60); words(c, s, G15_TEXT_SMALL, x, 37, 1); }
+    }
+    for (int k = 0; k < 4; k++) block(c, 80 - k, 32 - k, 2 * k + 1, 1);
+}
+
 static void draw_face(g15canvas *c, int screen, int face) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -226,9 +356,11 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 22: face_needles(c); break;
         case 31: face_big_clock(c, t); break;
         case 32: face_watch(c, t); break;
+        case 33: face_airbus_clock(c, t); break;
         case 41: face_dials(c); break;
         case 42: face_graph(c); break;
         case 43: face_network(c); break;
+        case 44: face_cockpit(c); break;
         case 51: face_song(c); break;
         case 52: face_tape(c); break;
     }

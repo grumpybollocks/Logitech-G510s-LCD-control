@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
     unlink(faces_path());
     int v[4]; faces_read(v);
     CHECK(!v[0] && !v[1] && !v[2] && !v[3], "no faces file: your own screens");
-    state("1 2 3 0", 1, 2, 3, 0); state("1 2", 0, 0, 0, 0); state("9 -1 3 1", 0, 0, 3, 1); state("junk", 0, 0, 0, 0);
+    state("1 2 3 0", 1, 2, 3, 0); state("1 2", 0, 0, 0, 0); state("9 -1 4 1", 0, 0, 4, 1); state("junk", 0, 0, 0, 0);
 
     static const char *songs[][3] = {{"Midnight City", "M83", "1:40/4:04"}, {"", "", ""}, {"A live stream with quite a long name that needs two lines", "Somebody", "LIVE"},
                                      {"Oneverylongwordwithoutanyspaceinsideitthatisfarwiderthanthescr", "x", "9999:59/9999:59"}};
@@ -59,10 +59,22 @@ int main(int argc, char **argv) {
             }
     }
     CHECK(ok, "every face draws something with ordinary, missing and absurd data");
-    CHECK(n == 9 && !alike, "%d faces, no two alike", n);
+    CHECK(n == 11 && !alike, "%d faces, no two alike", n);
     g_cpu_pct = 11; face_history_tick(1); g_cpu_pct = 77; face_history_tick(2);
     CHECK(g_hist_cpu[FACE_HIST - 1] == 77 && g_hist_cpu[FACE_HIST - 2] == 77 && g_hist_cpu[FACE_HIST - 3] == 11, "2 s between two calls = 2 columns");
     face_history_tick(1000000); CHECK(g_hist_cpu[0] == 77, "after a long sleep of the PC: full width, no endless loop");
+    /* the Airbus: the reel arrives, never overshoots, and shows the right figure; extremes draw */
+    servo_t v0 = {0}; servo(&v0, 50, 0.05, 7); double before = 50; int smooth = 1;
+    for (int i = 0; i < 80; i++) { double q = servo(&v0, 60, 0.05, 7); if (q < before - 1e-9 || q > 60 + 1e-9) smooth = 0; before = q; }
+    CHECK(smooth && before > 59.99, "servo: up to 60 without going past it");
+    g15canvas d G15_CANVAS_AUTO = {0}; g15r_initCanvas(&d);
+    g15r_clearScreen(&c, G15_COLOR_WHITE); reels(&c, 64, 31, 21, 10, 17, 3); wipe(&c, 0, 0, 160, 11); wipe(&c, 0, 32, 160, 11);
+    g15r_clearScreen(&d, G15_COLOR_WHITE); big_digit(&d, 6, 9, 13, 10, 17, 3); big_digit(&d, 4, 21, 13, 10, 17, 3);
+    CHECK(!memcmp(c.buffer, d.buffer, G15_BUFFER_LEN), "a reel at rest on 64 shows 64");
+    static altimeter_t x1; int full = 1;
+    static const int temps[] = {-1, 0, 5, 9, 10, 99, 100, 119, 60};
+    for (int i = 0; i < 9; i++) for (int k = 0; k < 20; k++) { g15r_clearScreen(&c, G15_COLOR_WHITE); altimeter(&c, &x1, 104, "GPU", temps[i], i % 2 ? 100 : -1, 95, 0.05); if (lit(&c) < 20) full = 0; }
+    CHECK(full && g_clip_top == 0 && g_clip_bottom == G15_LCD_HEIGHT, "altimeter: no reading, one, two and three figures");
     printf("\nfaces: %d passed, %d failed\n", passes, fails);
     return fails ? 1 : 0;
 }

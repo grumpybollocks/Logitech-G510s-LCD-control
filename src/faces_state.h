@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static const int FACE_COUNT[4] = {3, 3, 4, 3};   /* your own screen included */
+static const int FACE_COUNT[4] = {3, 4, 5, 3};   /* your own screen included */
 
 static const char *faces_path(void) {
     static char path[256];

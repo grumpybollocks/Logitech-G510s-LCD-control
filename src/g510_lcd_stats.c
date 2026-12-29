@@ -2822,7 +2822,7 @@ int main(int argc, char **argv) {
         if (face) {
             draw_face(&canvas, screen, face);
             send_frame(&canvas);
-            if (need_viz) usleep(50000);
+            if (need_viz || (screen == 4 && face == 4)) usleep(50000);   /* sound and the cockpit move */
             else sleep_or_screen_change(ms_to_next_second());
             continue;
         }

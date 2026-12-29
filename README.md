@@ -26,6 +26,10 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
+- **An Airbus on the desk** — L4: two altimeters for the heat of processor and
+  graphics card, figures that roll like the real thing, climb and descent
+  arrows, and an aircraft whose engines run as hard as the PC; L3: its clock,
+  with the time running past a pointer.
 - **More faces behind every key** — press the same L key again: L2 a
   mirrored equalizer and two needles, L3 a big clock and a watch, L4 heat
   dials, a CPU graph and a network graph, L5 the song in large and a
