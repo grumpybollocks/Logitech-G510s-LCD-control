@@ -73,6 +73,12 @@ resize, add, remove) saves itself instantly.
   the dropdown updates as you change the selection, so you don't have
   to guess what "GPU Hotspot Temp" or "Max Temp Seen" actually is.
 
+- **Fan speeds (optional)** — if you run the FanPilot fan-control
+  app, the sensor dropdown gets extra **"FanPilot: …"** entries at the
+  end: fan speeds, fan duty % and nicely named temperatures. Use them
+  like any other sensor. They show N/A while FanPilot isn't running.
+  Details: [docs/FANPILOT_SENSORS.md](docs/FANPILOT_SENSORS.md).
+
 ## Bringing it to the real keyboard
 
 Once your custom screen looks right in the app, press the matching

@@ -63,6 +63,20 @@ REPAIR_LABEL = "Check && Fix Problems"   # '&&' = a literal '&' in a Qt button l
 # deliberately deferred gap, documented in packaging/g510-lcd/README.md.
 # (DEFAULTS_SCRIPT_DATA_DIR is set further down, once DATA_DIR exists.)
 MAIN_KEYBOARD_DEVICE = "/dev/input/by-id/usb-Logitech_G510s_Gaming_Keyboard-event-kbd"
+MAIN_KEYBOARD_GLOB = "usb-Logitech_G510*_Gaming_Keyboard-event-kbd"
+
+
+def main_keyboard_device():
+    """(2026-11-15) The by-id name comes from the USB product string, which
+    differs on the original G510 -- only the G510s name used to be tried,
+    so recording never worked there. Exact G510s name first, then any
+    G510 variant; resolved at record time (the keyboard re-enumerates)."""
+    if os.path.exists(MAIN_KEYBOARD_DEVICE):
+        return MAIN_KEYBOARD_DEVICE
+    matches = sorted(Path(MAIN_KEYBOARD_DEVICE).parent.glob(MAIN_KEYBOARD_GLOB))
+    return str(matches[0]) if matches else MAIN_KEYBOARD_DEVICE
+
+
 STATS_BINARY = PROJECT_DIR / "src" / "g510_lcd_stats"
 
 # Your own macros/custom-screens config and imported images live under
@@ -588,9 +602,27 @@ class RecorderThread(QThread):
         import evdev
         from evdev import ecodes
         try:
-            dev = evdev.InputDevice(MAIN_KEYBOARD_DEVICE)
+            dev = evdev.InputDevice(main_keyboard_device())
+        except OSError:
+            self.finished_recording.emit("", False)
+            return
+        # (2026-11-15) Grabbing while a key is still held (e.g. the Enter that
+        # started recording) swallows its release -- the key then stays stuck
+        # down for the rest of the desktop. Wait (bounded, 2 s) for every key
+        # to be up first.
+        deadline = time.monotonic() + 2.0
+        try:
+            while dev.active_keys() and time.monotonic() < deadline and not self._stop:
+                time.sleep(0.02)
+        except OSError:
+            pass
+        try:
             dev.grab()
         except OSError:
+            try:
+                dev.close()
+            except OSError:
+                pass
             self.finished_recording.emit("", False)
             return
         ok = True
@@ -677,6 +709,15 @@ class MacroRecordDialog(QDialog):
         cmd_row.addWidget(self.command_edit)
         cmd_row.addWidget(save_cmd_btn)
         layout.addLayout(cmd_row)
+
+        # (2026-11-15) No default button: QDialog made Record the auto-default,
+        # so Enter (even in the command field) started a recording -- which
+        # grabs the keyboard mid key-press. Enter in the command field now
+        # saves the command instead.
+        for btn in (self.record_btn, self.save_btn, clear_btn, cancel_btn, save_cmd_btn):
+            btn.setAutoDefault(False)
+            btn.setDefault(False)
+        self.command_edit.returnPressed.connect(self.on_save_command)
 
         self.setLayout(layout)
 
@@ -1247,8 +1288,20 @@ LEGACY_SENSOR_ALIASES = {"DISK_FRIGIDER_PCT": "DISK_SECONDARY_PCT"}
 # reads the same file (see fanpilot_load() there). Without FanPilot the
 # dropdown is exactly what it was before.
 FANPILOT_SENSORS_FILE = "/run/fanpilot/sensors.tsv"
-FANPILOT_DAEMON = "/usr/local/bin/fanpilotd"
+# "Is FanPilot installed?" (only decides whether the greyed-out "start FanPilot"
+# hint is shown). FanPilot's own install.sh puts it in /usr/local/bin; its
+# Arch/.deb/.rpm packages put it in /usr/bin with the unit in /usr/lib/systemd.
+FANPILOT_INSTALL_PATHS = (
+    "/usr/local/bin/fanpilotd",
+    "/usr/bin/fanpilotd",
+    "/etc/systemd/system/fanpilotd.service",
+    "/usr/lib/systemd/system/fanpilotd.service",
+)
 FANPILOT_MAX_AGE = 15  # seconds; FanPilot rewrites it every tick (interval up to 5 s)
+# Same limits as fanpilot_load() in g510_lcd_stats.c (see docs/FANPILOT_SENSORS.md):
+FANPILOT_MAX_ROWS = 256        # FanPilot lists temperatures first, fans last: keep room for every fan
+FANPILOT_MAX_LINE = 510        # bytes per line without the newline (C buffer is 512)
+FANPILOT_MAX_KEY = 47          # bytes; longer keys can't be stored by the LCD program
 _FP_UNITS = {"temp": "°C", "rpm": "RPM", "pct": "%"}
 
 
@@ -1256,8 +1309,9 @@ def fanpilot_sensors(path=None, max_age=FANPILOT_MAX_AGE):
     """FanPilot's current sensor list, [] if FanPilot isn't running.
     Each item: {key (with FP: prefix), kind, short, label, value}."""
     try:
-        with open(path or FANPILOT_SENSORS_FILE, encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()
+        # newline="": keep a CRLF's \r so the length check counts it like the C reader does
+        with open(path or FANPILOT_SENSORS_FILE, encoding="utf-8", errors="replace", newline="") as f:
+            lines = f.read().split("\n")
     except OSError:
         return []
     head = lines[0].split() if lines else []
@@ -1270,25 +1324,30 @@ def fanpilot_sensors(path=None, max_age=FANPILOT_MAX_AGE):
         return []
     out = []
     # Same limits as fanpilot_load() in g510_lcd_stats.c, so this list never offers a sensor
-    # the LCD can't show: lines up to 254 bytes, at most 64 rows, keys up to 47 bytes.
+    # the LCD can't show.
     for line in lines[1:]:
-        if len(out) >= 64:
+        if len(out) >= FANPILOT_MAX_ROWS:
             break
-        if len(line.encode("utf-8", "replace")) > 254:
+        if len(line.encode("utf-8", "replace")) > FANPILOT_MAX_LINE:
             continue
+        line = line.rstrip("\r")
         f = line.split("\t")
         if len(f) != 5 or not f[0] or f[1] not in _FP_UNITS:
             continue
-        if len(f[0].encode("utf-8", "replace")) > 47:
-            continue  # longer keys can't be stored by the LCD program
+        if len(f[0].encode("utf-8", "replace")) > FANPILOT_MAX_KEY:
+            continue
         try:
             value = float(f[4]) if f[4] else None
         except ValueError:
             value = None
         if value is not None and (not math.isfinite(value) or abs(value) >= 1e6):
             value = None
-        out.append({"key": "FP:" + f[0], "kind": f[1], "short": f[2], "label": f[3], "value": value})
+        out.append({"key": "FP:" + f[0], "kind": f[1], "short": f[2][:4], "label": f[3], "value": value})
     return out
+
+
+def fanpilot_installed():
+    return any(os.path.exists(p) for p in FANPILOT_INSTALL_PATHS)
 
 
 def register_fanpilot_sensors(items):
@@ -2357,7 +2416,7 @@ class CustomScreensTab(QWidget):
         items = fanpilot_sensors()
         register_fanpilot_sensors(items)
         keys = tuple((it["key"], it["label"], it["kind"]) for it in items)
-        installed = os.path.exists(FANPILOT_DAEMON)
+        installed = fanpilot_installed()
         state = (keys, installed)
         if state == self._fanpilot_keys:
             if hasattr(self, "sensor_desc_label"):
@@ -2514,6 +2573,10 @@ class CustomScreensTab(QWidget):
         # re-importing the same file twice (or two different files with
         # the same name) doesn't silently clobber an existing one.
         stem = "".join(c if c.isalnum() else "_" for c in Path(src_path).stem) or "image"
+        # (2026-11-15) Capped at 60 bytes, cut on a UTF-8 boundary: the C
+        # side keeps the relative path in a fixed buffer, and a long
+        # (often non-Latin, multi-byte) name used to be silently never drawn.
+        stem = stem.encode("utf-8")[:60].decode("utf-8", "ignore") or "image"
         out_path = CUSTOM_SCREEN_IMAGES_DIR / f"{stem}.bin"
         n = 1
         while out_path.exists():
@@ -2743,12 +2806,13 @@ class CustomScreensTab(QWidget):
         # piling up overlapping subprocesses; _start_image_resize_worker
         # picks that up the moment the current one finishes.
         if self._image_resize_worker is not None and self._image_resize_worker.isRunning():
-            self._image_resize_next = (index, target_w, target_h)
+            self._image_resize_next = (index, target_w, target_h, self.current_screen)
             return
         self._start_image_resize_worker(index, target_w, target_h)
 
-    def _start_image_resize_worker(self, index, target_w, target_h):
-        elements = self.config.get(self.current_screen, [])
+    def _start_image_resize_worker(self, index, target_w, target_h, screen=None):
+        screen = screen or self.current_screen
+        elements = self.config.get(screen, [])
         if index >= len(elements):
             return
         el = elements[index]
@@ -2757,7 +2821,7 @@ class CustomScreensTab(QWidget):
         src_full = DATA_DIR / el["src"]
         out_full = DATA_DIR / el["path"]
         png_to_lcd = PROJECT_DIR / "src" / "png-to-lcd.py"
-        self._image_resize_screen = self.current_screen
+        self._image_resize_screen = screen
         # Real bug found by self-audit: an index alone isn't a stable
         # identity across an async gap. Removing (or reordering) an
         # earlier element while this worker is still running would
@@ -2791,16 +2855,22 @@ class CustomScreensTab(QWidget):
         self._image_resize_worker.wait()
         self._image_resize_worker = None
         self._image_resize_el = None
-        if ok and started_on == self.current_screen:
-            elements = self.config.get(self.current_screen, [])
+        # (2026-11-15) Applied to the screen the resize STARTED on, even if
+        # the tab changed meanwhile: the .bin on disk was already rewritten
+        # at the new size, so dropping the new width/height left a config
+        # that no longer matched the file -- C rejects that and the image
+        # vanished. The identity check still guards against a wrong element.
+        if ok and started_on is not None:
+            elements = self.config.get(started_on, [])
             if index < len(elements) and elements[index] is el_token:
                 elements[index]["width"], elements[index]["height"] = w, h
                 save_custom_screens(self.config)
-                self.refresh_preview()
+                if started_on == self.current_screen:
+                    self.refresh_preview()
         if self._image_resize_next is not None:
-            next_index, next_w, next_h = self._image_resize_next
+            next_index, next_w, next_h, next_screen = self._image_resize_next
             self._image_resize_next = None
-            self._start_image_resize_worker(next_index, next_w, next_h)
+            self._start_image_resize_worker(next_index, next_w, next_h, next_screen)
 
     def on_drag_started(self):
         # Pause the 1s idle timer while the 120ms drag timer takes
