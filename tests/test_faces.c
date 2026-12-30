@@ -75,6 +75,18 @@ int main(int argc, char **argv) {
     static const int temps[] = {-1, 0, 5, 9, 10, 99, 100, 119, 60};
     for (int i = 0; i < 9; i++) for (int k = 0; k < 20; k++) { g15r_clearScreen(&c, G15_COLOR_WHITE); altimeter(&c, &x1, 104, "GPU", temps[i], i % 2 ? 100 : -1, 95, 0.05); if (lit(&c) < 20) full = 0; }
     CHECK(full && g_clip_top == 0 && g_clip_bottom == G15_LCD_HEIGHT, "altimeter: no reading, one, two and three figures");
+    /* a low seat hides the lowest rows: the load is told between the altimeters at the top, the clock's scale stands above it */
+    static g15canvas low[2]; int told = 0, hidden = 0;
+    for (int i = 0; i < 2; i++) {
+        g15r_initCanvas(&low[i]); g_cpu_pct = i ? 83 : 38;
+        for (int k = 0; k < 3; k++) { g15r_clearScreen(&low[i], G15_COLOR_WHITE); draw_face(&low[i], 4, 4); }
+    }
+    for (int y = 0; y < 43; y++) for (int x = 4; x < 76; x++) if (!g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y)) { if (y < 8 && x > 55) told++; if (y > 36 && x < 40) hidden++; }
+    CHECK(told > 5 && !hidden, "cockpit: the load stands in the top rows, none of it in the lowest");
+    struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
+    g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);
+    for (int x = 0; x < 160; x++) { for (int y = 0; y < 6; y++) scale += g15r_getPixel(&c, x, y) != 0; for (int y = 40; y < 43; y++) below += g15r_getPixel(&c, x, y) != 0; }
+    CHECK(scale > 40 && !below, "Airbus clock: the scale is at the top, nothing in the lowest rows");
     printf("\nfaces: %d passed, %d failed\n", passes, fails);
     return fails ? 1 : 0;
 }
