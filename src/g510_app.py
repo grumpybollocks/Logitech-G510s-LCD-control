@@ -338,6 +338,22 @@ def read_active_screen_num():
         return 0
     return s if 0 <= s <= 5 else 0
 
+def read_faces():
+    """The face each of L2-L5 shows, 0 = your own screen (faces_state.h)."""
+    try:
+        faces = [int(x) for x in (DATA_DIR / "faces").read_text().split()]
+    except (OSError, ValueError):
+        faces = []
+    return faces if len(faces) == 4 else [0, 0, 0, 0]
+
+# the built-in faces behind each key, in the order of faces.h (draw_face); the count must match FACE_COUNT in faces_state.h
+FACE_NAMES = {
+    "L2": ["Mirrored equalizer", "Two needles"],
+    "L3": ["Big clock", "Watch", "Airbus clock"],
+    "L4": ["Heat dials", "CPU graph", "Network graph", "Airbus cockpit"],
+    "L5": ["Song in large", "Cassette"],
+}
+
 COLOR_RGB = {
     "Blue-Violet": (110, 0, 255),
     "Red": (255, 0, 0),
@@ -1042,7 +1058,7 @@ class KeyboardTab(QWidget):
         win = self.window()
         if not self.isVisible() or (win is not None and win.isMinimized()):
             return
-        pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas")
+        pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas", live=True)
         if pixmap is not None:
             self.canvas.set_lcd_pixmap(pixmap)
 
@@ -1585,8 +1601,10 @@ def _private_preview_dir():
     return _PREVIEW_DIR
 
 
-def render_preview(screen_num, tag="app"):
-    """Runs the same C binary that draws the real LCD, in one-shot
+def render_preview(screen_num, tag="app", live=False, face=0):
+    """live: with the face the L key was pressed to, not your own screen; face: with this one.
+
+    Runs the same C binary that draws the real LCD, in one-shot
     --preview mode, and returns (QPixmap, bounds, err) -- the pixmap is
     guaranteed pixel-identical to what the real screen shows, since
     it's the same drawing code. bounds is real per-element pixel
@@ -1608,7 +1626,7 @@ def render_preview(screen_num, tag="app"):
     meta_path = Path(str(out_path) + ".meta")
     try:
         result = subprocess.run(
-            [str(STATS_BINARY), "--preview", str(screen_num), str(out_path)],
+            [str(STATS_BINARY), "--preview", str(screen_num), str(out_path), *(["live"] if live else [str(face)] if face else [])],
             capture_output=True, text=True, timeout=5,
         )
         if result.returncode != 0:
@@ -2036,6 +2054,7 @@ class CustomScreensTab(QWidget):
     def __init__(self):
         super().__init__()
         self.current_screen = "L2"
+        self.face = 0            # 0 = your own screen, else a built-in face of this key
         self.config = load_custom_screens()
 
         # (2026-11-30 redesign, same look as the Keyboard page) one hero card on
@@ -2059,6 +2078,11 @@ class CustomScreensTab(QWidget):
             btn.clicked.connect(lambda _, k=key: self.select_screen(k))
             screen_row.addWidget(btn)
             self.screen_buttons[key] = btn
+        self.face_combo = QComboBox()
+        self.face_combo.setToolTip("What this key shows: your own screen, which you edit here, or one of the built-in faces")
+        self.face_combo.activated.connect(lambda i: self.select_screen(self.current_screen, i))
+        screen_row.addWidget(self.face_combo)
+        self._fill_faces()
         screen_row.addStretch()
         self.on_keyboard_label = QLabel("")
         self.on_keyboard_label.setObjectName("Hint")
@@ -2294,12 +2318,19 @@ class CustomScreensTab(QWidget):
         super().hideEvent(event)
         self.preview_timer.stop()
 
-    def select_screen(self, key):
-        self.current_screen = key
+    def _fill_faces(self):
+        self.face_combo.clear()
+        self.face_combo.addItems(["My own screen"] + FACE_NAMES.get(self.current_screen, []))
+        self.face_combo.setCurrentIndex(self.face)
+        self.face_combo.setVisible(self.current_screen in FACE_NAMES)
+
+    def select_screen(self, key, face=0):
+        self.current_screen, self.face = key, face
+        self._fill_faces()
         for k, btn in self.screen_buttons.items():
             btn.setChecked(k == key)
-        editable = key != "L1"
-        l1_reason = "L1 is the built-in clock -- it can't be edited." if not editable else ""
+        editable = key != "L1" and not face
+        l1_reason = "" if editable else "L1 is the built-in clock -- it can't be edited." if key == "L1" else "A built-in face can't be edited -- pick \"My own screen\" above."
         self.sensor_combo.setEnabled(editable)
         self.sensor_combo.setToolTip(l1_reason)
         self.style_combo.setEnabled(editable)
@@ -2795,9 +2826,10 @@ class CustomScreensTab(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
-        if self.current_screen == "L1":
+        if self.current_screen == "L1" or self.face:
             self.fix_overflow_btn.hide()
-            info = QLabel("L1 is the built-in clock screen -- shown here for reference, not editable.")
+            info = QLabel("L1 is the built-in clock screen -- shown here for reference, not editable." if self.current_screen == "L1"
+                          else "A built-in face -- pick \"My own screen\" above to edit yours. It stays as it is.")
             info.setWordWrap(True)
             info.setObjectName("Status")
             self.elements_layout.addWidget(info)
@@ -2909,7 +2941,11 @@ class CustomScreensTab(QWidget):
         num = 1 if self.current_screen == "L1" else int(self.current_screen[1])
         runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
         tmp = runtime / "g510lcd_screen.tmp"
+        faces = read_faces()
         try:
+            if num >= 2 and faces[num - 2] != self.face:   # what is picked here, not the face the key was pressed to
+                faces[num - 2] = self.face
+                atomic_write_text(DATA_DIR / "faces", " ".join(map(str, faces)) + "\n")
             tmp.write_text(f"{num}\n")
             os.replace(tmp, runtime / "g510lcd_screen")
         except OSError as e:
@@ -2920,9 +2956,12 @@ class CustomScreensTab(QWidget):
     def update_on_keyboard_label(self):
         live = read_active_screen_num()
         shown = {0: "Stats", 1: "L1 · Clock"}.get(live, f"L{live}")
+        face = read_faces()[live - 2] if live >= 2 else 0
+        if 0 < face <= len(FACE_NAMES.get(shown, [])):
+            shown += " · " + FACE_NAMES[shown][face - 1]
         self.on_keyboard_label.setText(f"Keyboard shows: {shown}")
         here = 1 if self.current_screen == "L1" else int(self.current_screen[1])
-        self.show_on_kb_btn.setEnabled(live != here)
+        self.show_on_kb_btn.setEnabled(live != here or (here >= 2 and read_faces()[here - 2] != self.face))
 
     def refresh_preview(self):
         # Image resize regen now happens on a background worker (see
@@ -2930,7 +2969,7 @@ class CustomScreensTab(QWidget):
         # itself once the .bin file + el["width"/"height"] are updated
         # together -- nothing to apply synchronously here anymore.
         self.update_on_keyboard_label()   # cheap: one small runtime file, same 1 s tick
-        pixmap, bounds, err = render_preview(self.screen_number(), tag="editor")
+        pixmap, bounds, err = render_preview(self.screen_number(), tag="editor", face=self.face)
         if pixmap is None:
             print(f"Custom Screens preview error: {err}")  # surfaced in the panel below instead of blocking the canvas
             return
@@ -2938,6 +2977,10 @@ class CustomScreensTab(QWidget):
             LCD_WIDTH * PREVIEW_SCALE, LCD_HEIGHT * PREVIEW_SCALE,
             Qt.KeepAspectRatio, Qt.FastTransformation,
         )
+        if self.face:
+            elements, bounds = [], {}   # nothing to drag on a built-in face
+            self.preview_canvas.set_data(scaled, elements, bounds)
+            return
         elements = self.config.get(self.current_screen, [])  # L1 isn't a key in self.config -- no draggable elements there
         self.preview_canvas.set_data(scaled, elements, bounds)
 

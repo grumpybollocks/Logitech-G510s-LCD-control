@@ -69,6 +69,13 @@ grep -q "backing off" "$T/err.log" && ok "flapping is reported once" || bad "fla
 mkfifo "$T/keys"                   # keyboard back
 press 699                          # L4
 wait_state 4 && ok "after reconnect, L4 press handled (screen 4) by the SAME process" || bad "not handled after reconnect (state='$(state)')"
+faces() { cat "$T/.local/share/g510-lcd/faces" 2>/dev/null; }
+[ -z "$(faces)" ] && ok "first presses show your own screens" || bad "a first press changed a face: $(faces)"
+for want in "0 0 1 0" "0 0 2 0" "0 0 3 0" "0 0 4 0" "0 0 0 0"; do   # L4 again and again: through its faces and back to your own screen
+    sleep 0.6; press 699; for _ in $(seq 30); do [ "$(faces)" = "$want" ] && break; sleep 0.1; done
+    [ "$(faces)" = "$want" ] && ok "L4 again: faces $want" || bad "L4 again: faces '$(faces)', wanted $want"
+done
+[ "$(state)" = 4 ] && ok "still on L4" || bad "left L4 (state='$(state)')"
 grep -q "is back" "$T/err.log" && ok "logged the reconnect" || bad "reconnect not logged"
 kill -0 "$PID" 2>/dev/null && ok "same PID $PID throughout" || bad "PID changed / exited"
 
