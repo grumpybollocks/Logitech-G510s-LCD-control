@@ -49,6 +49,22 @@ check(open(state).read().strip() == "3", "Show on keyboard writes 3 (same file +
 check(not os.path.exists(state + ".tmp"), "atomic write: no temp file left")
 check(not t.show_on_kb_btn.isEnabled() and t.on_keyboard_label.text() == "Keyboard shows: L3",
       f"then disabled + label updated ({t.on_keyboard_label.text()})")
+import re  # noqa: E402
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+counts = [int(x) for x in re.search(r"FACE_COUNT\[4\] = \{([^}]*)\}", open(os.path.join(root, "faces_state.h")).read())[1].split(",")]
+check([len(g.FACE_NAMES[f"L{n}"]) + 1 for n in range(2, 6)] == counts, f"the app knows every face the keyboard has ({counts})")
+t.select_screen("L4")
+check(t.face_combo.count() == counts[2] and t.add_btn.isEnabled(), "L4 offers your own screen and its faces")
+t.face_combo.activated.emit(4)
+check(t.face == 4 and not t.add_btn.isEnabled() and t.show_on_kb_btn.isEnabled(), "a face is shown, not edited")
+check(t.elements_layout.count() == 2, "and your own screen's parts cannot be deleted by mistake meanwhile")
+t.show_on_kb_btn.click()
+check(g.read_faces() == [0, 0, 4, 0] and open(state).read().strip() == "4", "Show on keyboard puts this very face there")
+check(t.on_keyboard_label.text() == "Keyboard shows: L4 · Airbus cockpit" and not t.show_on_kb_btn.isEnabled(), f"and says so ({t.on_keyboard_label.text()})")
+t.select_screen("L4")
+check(t.face == 0 and t.add_btn.isEnabled() and t.show_on_kb_btn.isEnabled(), "back to your own screen: editable, and can go back to the keyboard")
+t.show_on_kb_btn.click()
+check(g.read_faces() == [0, 0, 0, 0], "your own screen is back on L4")
 t.select_screen("L1")
 check(not t.add_btn.isEnabled() and not t.add_visualizer_btn.isEnabled(), "L1 (clock) stays read-only")
 t.show_on_kb_btn.click()

@@ -30,6 +30,8 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
   graphics card, figures that roll like the real thing, climb and descent
   arrows, and an aircraft whose engines run as hard as the PC; L3: its clock,
   with the time running past a pointer.
+- **Pick a face in the app** — LCD Screens page: choose the key, choose the
+  face, see it live, **Show on keyboard**.
 - **More faces behind every key** — press the same L key again: L2 a
   mirrored equalizer and two needles, L3 a big clock and a watch, L4 heat
   dials, a CPU graph and a network graph, L5 the song in large and a
