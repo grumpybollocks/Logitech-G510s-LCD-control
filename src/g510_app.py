@@ -1288,8 +1288,20 @@ LEGACY_SENSOR_ALIASES = {"DISK_FRIGIDER_PCT": "DISK_SECONDARY_PCT"}
 # reads the same file (see fanpilot_load() there). Without FanPilot the
 # dropdown is exactly what it was before.
 FANPILOT_SENSORS_FILE = "/run/fanpilot/sensors.tsv"
-FANPILOT_DAEMON = "/usr/local/bin/fanpilotd"
+# "Is FanPilot installed?" (only decides whether the greyed-out "start FanPilot"
+# hint is shown). FanPilot's own install.sh puts it in /usr/local/bin; its
+# Arch/.deb/.rpm packages put it in /usr/bin with the unit in /usr/lib/systemd.
+FANPILOT_INSTALL_PATHS = (
+    "/usr/local/bin/fanpilotd",
+    "/usr/bin/fanpilotd",
+    "/etc/systemd/system/fanpilotd.service",
+    "/usr/lib/systemd/system/fanpilotd.service",
+)
 FANPILOT_MAX_AGE = 15  # seconds; FanPilot rewrites it every tick (interval up to 5 s)
+# Same limits as fanpilot_load() in g510_lcd_stats.c (see docs/FANPILOT_SENSORS.md):
+FANPILOT_MAX_ROWS = 256        # FanPilot lists temperatures first, fans last: keep room for every fan
+FANPILOT_MAX_LINE = 510        # bytes per line without the newline (C buffer is 512)
+FANPILOT_MAX_KEY = 47          # bytes; longer keys can't be stored by the LCD program
 _FP_UNITS = {"temp": "°C", "rpm": "RPM", "pct": "%"}
 
 
@@ -1297,8 +1309,9 @@ def fanpilot_sensors(path=None, max_age=FANPILOT_MAX_AGE):
     """FanPilot's current sensor list, [] if FanPilot isn't running.
     Each item: {key (with FP: prefix), kind, short, label, value}."""
     try:
-        with open(path or FANPILOT_SENSORS_FILE, encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()
+        # newline="": keep a CRLF's \r so the length check counts it like the C reader does
+        with open(path or FANPILOT_SENSORS_FILE, encoding="utf-8", errors="replace", newline="") as f:
+            lines = f.read().split("\n")
     except OSError:
         return []
     head = lines[0].split() if lines else []
@@ -1311,25 +1324,30 @@ def fanpilot_sensors(path=None, max_age=FANPILOT_MAX_AGE):
         return []
     out = []
     # Same limits as fanpilot_load() in g510_lcd_stats.c, so this list never offers a sensor
-    # the LCD can't show: lines up to 254 bytes, at most 64 rows, keys up to 47 bytes.
+    # the LCD can't show.
     for line in lines[1:]:
-        if len(out) >= 64:
+        if len(out) >= FANPILOT_MAX_ROWS:
             break
-        if len(line.encode("utf-8", "replace")) > 254:
+        if len(line.encode("utf-8", "replace")) > FANPILOT_MAX_LINE:
             continue
+        line = line.rstrip("\r")
         f = line.split("\t")
         if len(f) != 5 or not f[0] or f[1] not in _FP_UNITS:
             continue
-        if len(f[0].encode("utf-8", "replace")) > 47:
-            continue  # longer keys can't be stored by the LCD program
+        if len(f[0].encode("utf-8", "replace")) > FANPILOT_MAX_KEY:
+            continue
         try:
             value = float(f[4]) if f[4] else None
         except ValueError:
             value = None
         if value is not None and (not math.isfinite(value) or abs(value) >= 1e6):
             value = None
-        out.append({"key": "FP:" + f[0], "kind": f[1], "short": f[2], "label": f[3], "value": value})
+        out.append({"key": "FP:" + f[0], "kind": f[1], "short": f[2][:4], "label": f[3], "value": value})
     return out
+
+
+def fanpilot_installed():
+    return any(os.path.exists(p) for p in FANPILOT_INSTALL_PATHS)
 
 
 def register_fanpilot_sensors(items):
@@ -2398,7 +2416,7 @@ class CustomScreensTab(QWidget):
         items = fanpilot_sensors()
         register_fanpilot_sensors(items)
         keys = tuple((it["key"], it["label"], it["kind"]) for it in items)
-        installed = os.path.exists(FANPILOT_DAEMON)
+        installed = fanpilot_installed()
         state = (keys, installed)
         if state == self._fanpilot_keys:
             if hasattr(self, "sensor_desc_label"):
