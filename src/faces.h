@@ -289,10 +289,12 @@ static double clock_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, 
 
 static void face_cockpit(g15canvas *c) {
     static altimeter_t cpu, gpu;
-    static double last, way;
+    static double last;
     static long second = -1;
     static int ct = -1, gt = -1;
     static double gl;
+    static long ram, ram_total;
+    static unsigned long long vram, vram_total;
     double now = clock_s(), dt = now - last;
     if (dt > 5) { memset(&cpu, 0, sizeof(cpu)); memset(&gpu, 0, sizeof(gpu)); second = -1; }            /* another screen was shown, or the PC slept */
     if (dt > 0.3 || dt < 0) dt = 0.05;
@@ -301,6 +303,7 @@ static void face_cockpit(g15canvas *c) {
         second = (long)now;
         ct = get_cpu_temp_c(); gt = gpu_temp_c(1); if (gt < 0) gt = gpu_temp_c(0);
         gl = get_gpu_percent();
+        get_ram_kb(&ram, &ram_total); get_vram_bytes(&vram, &vram_total);
         altimeter_t *both[2] = {&cpu, &gpu};
         for (int i = 0; i < 2; i++) {
             memmove(both[i]->hist, both[i]->hist + 1, sizeof(int) * (ALT_SECS - 1)); both[i]->hist[ALT_SECS - 1] = i ? gt : ct;
@@ -314,23 +317,16 @@ static void face_cockpit(g15canvas *c) {
     if (gl >= 0) { snprintf(s, sizeof(s), "%d%%", (int)lround(gl)); words(c, s, G15_TEXT_MED, 102, 0, 2); }
     time_t t = time(NULL);
     strftime(s, sizeof(s), "%H:%M", localtime(&t)); words(c, s, G15_TEXT_MED, 80, 9, 1);
-    /* the approach: the runway comes nearer as fast as the PC works */
-    way = fmod(way + dt * (0.4 + (g_cpu_pct + (gl < 0 ? 0 : gl)) / 60), 2);
-    for (int y = 18; y < 43; y++) {
-        double near = (y - 17) / 25.0;
-        int half = 1 + (int)lround(near * 20), wide = (int)lround(near * 2);
-        px(c, 79 - half, y, 1); px(c, 79 + half, y, 1);
-        if (near > 0.15 && fmod(1.6 / near + way, 2) < 1) block(c, 79 - wide / 2, y, 1 + wide / 2 * 2, 1);
-    }
-    /* its glide lights, left CPU, right GPU: all four empty = cool, each full one = nearer to too hot, four = too hot */
-    const int margin[2] = {ct < 0 ? 99 : 95 - ct, gt < 0 ? 99 : 105 - gt};
-    for (int e = 0; e < 2; e++) {
-        int full = margin[e] <= 0 ? 4 : margin[e] < 10 ? 3 : margin[e] < 20 ? 2 : margin[e] < 35 ? 1 : 0;
-        for (int k = 0; k < 4; k++) {
-            int x = e ? 100 - k * 4 : 56 + k * 4;                                                       /* they fill from the altimeter inwards */
-            block(c, x, 19, 3, 3);
-            if (k >= full) px(c, x + 1, 20, 0);
-        }
+    /* what the altimeters do not tell: memory of both sides, and the network (all above row 37, the frame hides the rest) */
+    struct { const char *name; char value[16]; } row[3] = {{"RAM", "-"}, {"VRAM", "-"}, {"NET", "-"}};
+    if (ram_total > 0) snprintf(row[0].value, sizeof(row[0].value), "%d%%", (int)lround(100.0 * ram / ram_total));
+    if (vram_total > 0) snprintf(row[1].value, sizeof(row[1].value), "%d%%", (int)lround(100.0 * vram / vram_total));
+    double mb = g_net_down_kbps / 1024;
+    if (mb >= 99.95) snprintf(row[2].value, sizeof(row[2].value), "%.0fM", fmin(mb, 9999));        /* no decimal: it would run into its label */
+    else format_kbps(g_net_down_kbps, row[2].value, sizeof(row[2].value));
+    for (int i = 0; i < 3; i++) {
+        words(c, row[i].name, G15_TEXT_SMALL, 57, 18 + i * 7, 0);
+        words(c, row[i].value, G15_TEXT_MED, 102, 17 + i * 7, 2);
     }
 }
 
