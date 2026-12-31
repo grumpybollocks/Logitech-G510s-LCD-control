@@ -30,6 +30,8 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
   graphics card, figures that roll like the real thing, climb and descent
   arrows, and between them load, time, RAM, VRAM and download speed; L3: its
   clock, with the time running past a pointer. Nothing to read in the lowest rows, which a low seat hides.
+
+  <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="The Airbus cockpit on L4: CPU and GPU temperature altimeters, with load, time, RAM, VRAM and download speed between them" width="640">
 - **Pick a face in the app** — LCD Screens page: choose the key, choose the
   face, see it live, **Show on keyboard**.
 - **More faces behind every key** — press the same L key again: L2 a
