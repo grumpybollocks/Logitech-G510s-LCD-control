@@ -12,6 +12,7 @@
 #include <libg15render.h>
 #include "font_sanity.h"
 #include "audio_visualizer.h"
+#include "faces_state.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,6 +102,24 @@ static int is_g510_lcd(int fd) {
 #endif
 }
 
+/* The picture the keyboard shows now, for whoever wants to show it elsewhere (Pi Deck): 160x43, one bit a pixel, first pixel = highest bit.
+   Written when it changed, and every 2 s as a sign of life: an old file = no keyboard or no program. */
+static void publish_frame(const g15canvas *canvas) {
+    static unsigned char shown[G15_LCD_WIDTH * G15_LCD_HEIGHT / 8];
+    static struct timespec at;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (at.tv_sec && now.tv_sec - at.tv_sec < 2 && !memcmp(shown, canvas->buffer, sizeof(shown))) return;
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    if (!runtime) return;
+    char path[256], tmp[300];
+    snprintf(path, sizeof(path), "%s/g510lcd_frame", runtime); snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    size_t n = fwrite(canvas->buffer, 1, sizeof(shown), f);
+    if (fclose(f) == 0 && n == sizeof(shown)) { rename(tmp, path); memcpy(shown, canvas->buffer, sizeof(shown)); at = now; }
+}
+
 static void send_frame(g15canvas *canvas) {
     unsigned char report[992];
     memset(report, 0, 32);
@@ -142,6 +161,7 @@ static void send_frame(g15canvas *canvas) {
     ssize_t written = write(fd, report, sizeof(report));
     if (written == (ssize_t)sizeof(report)) {
         if (lcd_missing) { fprintf(stderr, "g510-lcd-stats: " G510_LCD_DEV " is back\n"); lcd_missing = 0; }
+        publish_frame(canvas);
         return;
     }
     /* failed or short write: log once per outage (not every frame -- a
@@ -1468,10 +1488,10 @@ static int read_screen(void) {
        keep the last good value then, instead of flashing screen 0 (which
        also stopped and restarted the audio capture). The file is recreated
        empty if deleted (see screen_watch_add), which also keeps the last
-       screen; only a fresh start begins at screen 0. */
-    static int last = 0;
+       screen; only a fresh start begins at home. */
+    static int last = HOME_SCREEN;
     FILE *f = fopen(screen_state_path(), "r");
-    if (!f) return last = 0;
+    if (!f) return last = HOME_SCREEN;
     int s;
     if (fscanf(f, "%d", &s) == 1) last = s;
     fclose(f);
@@ -2648,7 +2668,7 @@ static int g_screen_wd = -1;
    listener rewrites it in place with fopen "w"). Watching the whole
    runtime dir woke this daemon for every file any app closed there --
    including the GUI's previews, ~8x/s while dragging. Created empty if
-   missing (read_screen() treats that as screen 0) so there is always
+   missing (read_screen() treats that as home) so there is always
    something to watch; re-added if it's ever replaced or deleted. */
 static void screen_watch_add(void) {
     int fd = open(screen_state_path(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);   /* no O_TRUNC */
@@ -2788,7 +2808,7 @@ int main(int argc, char **argv) {
            the LCD shows. Now media only when this screen shows it, and
            CPU% from two samples 50 ms apart only when it's displayed. */
         load_custom_screens();
-        if ((screen == 0 || (screen == 4 && face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
+        if ((screen == 0 || screen == HOME_SCREEN || (screen == 4 && face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
             /* live service not running: two samples of our own, 50 ms apart */
             update_cpu_percent();
             usleep(50000);
@@ -2798,6 +2818,7 @@ int main(int argc, char **argv) {
         if (face ? screen == 5 : screen_uses(screen, "MEDIA_")) update_media_info();
         viz_set_preview_placeholder();
         if (screen == 1) draw_clock_screen(&canvas);
+        else if (screen == HOME_SCREEN) draw_home(&canvas);
         else if (face) {
             face_history_tick(1);
             draw_face(&canvas, screen, face);
@@ -2881,8 +2902,8 @@ int main(int argc, char **argv) {
         if (need_viz) update_visualizer();
         else if (g_viz_pid > 0 || g_viz_owns_file) viz_stop_capture(); /* left a visualizer screen: stop recording (or drop a dead parec's file) */
 
-        if (screen == 1) {
-            draw_clock_screen(&canvas);
+        if (screen == 1 || screen == HOME_SCREEN) {
+            if (screen == 1) draw_clock_screen(&canvas); else draw_home(&canvas);
             send_frame(&canvas);
             sleep_or_screen_change(ms_to_next_second());
             continue;

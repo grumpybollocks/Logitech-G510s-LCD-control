@@ -9,7 +9,7 @@
 #include <linux/input.h>
 #include "faces_state.h"
 
-#define NUM_SCREENS 2
+
 
 #ifndef G510_KEYS_DEV
 #define G510_KEYS_DEV "/dev/g510-keys"   /* tests build with a fake path */
@@ -48,9 +48,9 @@ static const char *key_name(int code) {
 
 static int read_screen(void) {
     FILE *f = fopen(screen_state_path(), "r");
-    if (!f) return 0;
-    int s = 0;
-    fscanf(f, "%d", &s);
+    if (!f) return HOME_SCREEN;
+    int s = HOME_SCREEN;
+    if (fscanf(f, "%d", &s) != 1) s = HOME_SCREEN;
     fclose(f);
     return s;
 }
@@ -113,6 +113,20 @@ static void next_face(int screen) {
     if (!out) return;
     fprintf(out, "%d %d %d %d\n", f[0], f[1], f[2], f[3]);
     if (fclose(out) == 0) rename(tmp, faces_path());
+}
+
+/* L1..L5 = 1..5. L1 goes home from anywhere, pressed again: stats, clock, home. The others: their screen, pressed again its next face. */
+static void press(int key) {
+    int cur = read_screen();
+    if (key == 1) {
+        const int n = sizeof(L1_SCREENS) / sizeof(*L1_SCREENS);
+        int at = -1;
+        for (int i = 0; i < n; i++) if (L1_SCREENS[i] == cur) at = i;
+        write_screen(L1_SCREENS[(at + 1) % n]);
+        return;
+    }
+    if (cur == key) next_face(key);          /* before write_screen: that wakes the display */
+    write_screen(key);
 }
 
 #define DEBOUNCE_MS 400
@@ -183,7 +197,15 @@ static FILE *wait_for_device(int disconnected) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 1) {          /* --press N: the same as a finger on L<N>, for a panel or a script */
+        if (argc != 3 || strcmp(argv[1], "--press") || strlen(argv[2]) != 1 || argv[2][0] < '1' || argv[2][0] > '5') {
+            fprintf(stderr, "usage: g510_lcd_buttons [--press 1..5]\n");
+            return 2;
+        }
+        press(argv[2][0] - '0');
+        return 0;
+    }
     setvbuf(stderr, NULL, _IOLBF, 0);   /* journald gets each line as it happens */
     FILE *f = wait_for_device(0);
 
@@ -231,13 +253,7 @@ int main(void) {
         }
         clock_gettime(CLOCK_MONOTONIC, &last_press[ev.code]);
 
-        if (ev.code == 696) { /* L1: cycle stats/clock, or return to stats from a test screen */
-            int cur = read_screen();
-            write_screen(cur >= 2 ? 0 : (cur + 1) % NUM_SCREENS);
-        } else { /* L2-L5: their screen; pressed again: its next face */
-            if (read_screen() == ev.code - 695) next_face(ev.code - 695);   /* before write_screen: that wakes the display */
-            write_screen(ev.code - 695); /* 697->2, 698->3, 699->4, 700->5 */
-            log_button(key_name(ev.code));
-        }
+        press(ev.code - 695);   /* 696->L1 ... 700->L5 */
+        if (ev.code != 696) log_button(key_name(ev.code));
     }
 }

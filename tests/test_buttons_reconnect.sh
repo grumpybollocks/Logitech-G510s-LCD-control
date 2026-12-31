@@ -76,6 +76,13 @@ for want in "0 0 1 0" "0 0 2 0" "0 0 3 0" "0 0 4 0" "0 0 0 0"; do   # L4 again a
     [ "$(faces)" = "$want" ] && ok "L4 again: faces $want" || bad "L4 again: faces '$(faces)', wanted $want"
 done
 [ "$(state)" = 4 ] && ok "still on L4" || bad "left L4 (state='$(state)')"
+for want in 6 0 1 6; do            # L1: home from anywhere, then stats, clock, home
+    sleep 0.6; press 696; wait_state $want && ok "L1: screen $want" || bad "L1: state '$(state)', wanted $want"
+done
+P() { HOME="$T" XDG_RUNTIME_DIR="$T" "$T/btn" --press "$1"; }          # the same press without a finger (Pi Deck)
+P 2; P 2; [ "$(state) $(faces)" = "2 1 0 0 0" ] && ok "--press 2 twice: L2, its first face" || bad "--press 2 twice: '$(state) $(faces)'"
+P 1; [ "$(state)" = 6 ] && ok "--press 1: home" || bad "--press 1: '$(state)'"
+for x in 0 6 x ""; do P "$x" 2>/dev/null && bad "--press '$x' accepted"; done; [ "$(state)" = 6 ] && ok "a key that does not exist is refused" || bad "a wrong key changed the screen"
 grep -q "is back" "$T/err.log" && ok "logged the reconnect" || bad "reconnect not logged"
 kill -0 "$PID" 2>/dev/null && ok "same PID $PID throughout" || bad "PID changed / exited"
 
