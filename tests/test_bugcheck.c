@@ -63,7 +63,7 @@ int main(void) {
     put(screen_state_path(), "");
     CHECK(read_screen() == 3, "empty file (mid-rewrite) keeps screen 3");
     unlink(screen_state_path());
-    CHECK(read_screen() == 0, "missing file is still screen 0");
+    CHECK(read_screen() == HOME_SCREEN, "missing file: the home screen of L1");
 
     /* 3. absurd coordinates are clamped, not passed to libg15render */
     CHECK(parse_coord("-2147483648") == COORD_MIN && parse_coord("99999999999999999999") == COORD_MAX

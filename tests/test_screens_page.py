@@ -39,7 +39,7 @@ check(t.findChild(g.QWidget, "LcdBezel") is not None, "preview sits in an LCD be
 for attr in ("sensor_combo", "style_combo", "font_size_combo", "add_btn", "import_image_btn", "add_text_btn",
              "add_visualizer_btn", "fix_overflow_btn", "preview_canvas", "show_on_kb_btn"):
     check(getattr(t, attr, None) is not None, f"{attr} still there")
-check(t.screen_buttons["L1"].text() == "L1 · Clock", "L1 pill says what it is")
+check(t.screen_buttons["L1"].text() == "L1 · Home", "L1 pill says what it is")
 
 state = os.path.join(SCRATCH, "g510lcd_screen")
 t.select_screen("L3")
@@ -53,6 +53,11 @@ import re  # noqa: E402
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 counts = [int(x) for x in re.search(r"FACE_COUNT\[4\] = \{([^}]*)\}", open(os.path.join(root, "faces_state.h")).read())[1].split(",")]
 check([len(g.FACE_NAMES[f"L{n}"]) + 1 for n in range(2, 6)] == counts, f"the app knows every face the keyboard has ({counts})")
+head = open(os.path.join(root, "faces_state.h")).read()
+l1 = [int(x) for x in re.search(r"L1_SCREENS\[3\] = \{([^}]*)\}", head)[1].replace("HOME_SCREEN", re.search(r"HOME_SCREEN (\d+)", head)[1]).split(",")]
+check(g.L1_SCREENS == l1 and len(g.FACE_NAMES["L1"]) == len(l1), f"and every screen of L1 in the order of the key ({l1})")
+drawn = {int(x) for x in re.findall(r"case (\d\d):", open(os.path.join(root, "faces.h")).read())}
+check(drawn == {n * 10 + f for n in range(2, 6) for f in range(1, counts[n - 2])}, "each of them is really drawn, none is left over")
 t.select_screen("L4")
 check(t.face_combo.count() == counts[2] and t.add_btn.isEnabled(), "L4 offers your own screen and its faces")
 t.face_combo.activated.emit(4)
@@ -66,13 +71,17 @@ check(t.face == 0 and t.add_btn.isEnabled() and t.show_on_kb_btn.isEnabled(), "b
 t.show_on_kb_btn.click()
 check(g.read_faces() == [0, 0, 0, 0], "your own screen is back on L4")
 t.select_screen("L1")
-check(not t.add_btn.isEnabled() and not t.add_visualizer_btn.isEnabled(), "L1 (clock) stays read-only")
-t.show_on_kb_btn.click()
-check(open(state).read().strip() == "1", "L1 -> clock screen (1)")
+check(not t.add_btn.isEnabled() and not t.add_visualizer_btn.isEnabled(), "L1 (main screen) stays read-only")
+check([t.face_combo.itemText(i) for i in range(t.face_combo.count())] == ["Home", "Stats", "Clock"], "L1 offers its three screens")
+for pick, num in ((0, "6"), (2, "1"), (1, "0")):
+    t.face_combo.activated.emit(pick)
+    t.show_on_kb_btn.click()
+    check(open(state).read().strip() == num and not t.show_on_kb_btn.isEnabled(), f"L1 {t.face_combo.itemText(pick)} -> screen {num}")
+check(g.read_faces() == [0, 0, 0, 0], "and L1 touches no face of another key")
 with open(state, "w") as f:
     f.write("0\n")
 t.refresh_preview()
-check(t.on_keyboard_label.text() == "Keyboard shows: Stats", "stats screen (0) named correctly")
+check(t.on_keyboard_label.text() == "Keyboard shows: L1 · Stats", "stats screen (0) named correctly")
 
 # --- 2026-11-30 bug-hunt fixes
 t.select_screen("L3")

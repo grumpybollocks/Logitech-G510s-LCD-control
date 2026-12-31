@@ -1,17 +1,16 @@
-/* The built-in faces behind L2-L5 (press the key again): L2 sound, L3 time, L4 the PC, L5 music.
+/* The built-in faces behind the keys (press the key again): L1 home, L2 sound, L3 time, L4 the PC, L5 music.
    Included by g510_lcd_stats.c after its sensors, text helpers and the visualizer. */
 #include "faces_state.h"
 
 #define FACE_HIST 156                       /* one column a second */
-static double g_hist_cpu[FACE_HIST], g_hist_down[FACE_HIST], g_hist_up[FACE_HIST];
+static double g_hist_cpu[FACE_HIST], g_hist_gpu[FACE_HIST];
 
 static void face_history_tick(long seconds) {   /* one column for every second since the last call: the stats screen calls every 2 s */
+    double gpu = get_gpu_percent();
     if (seconds > FACE_HIST) seconds = FACE_HIST;
     while (seconds-- > 0) {
-    for (int i = 1; i < FACE_HIST; i++) {
-        g_hist_cpu[i - 1] = g_hist_cpu[i]; g_hist_down[i - 1] = g_hist_down[i]; g_hist_up[i - 1] = g_hist_up[i];
-    }
-    g_hist_cpu[FACE_HIST - 1] = g_cpu_pct; g_hist_down[FACE_HIST - 1] = g_net_down_kbps; g_hist_up[FACE_HIST - 1] = g_net_up_kbps;
+        for (int i = 1; i < FACE_HIST; i++) { g_hist_cpu[i - 1] = g_hist_cpu[i]; g_hist_gpu[i - 1] = g_hist_gpu[i]; }
+        g_hist_cpu[FACE_HIST - 1] = g_cpu_pct; g_hist_gpu[FACE_HIST - 1] = gpu > 0 ? gpu : 0;
     }
 }
 
@@ -104,31 +103,17 @@ static void face_dials(g15canvas *c) {
     snprintf(s, sizeof(s), gpu < 0 ? "GPU --" : "GPU %d\xB0", gpu); meter(c, 121, 31, 29, gpu < 0 ? -1 : (gpu - 20) / 80.0, s);
 }
 
-static void face_graph(g15canvas *c) {
+static void face_graph(g15canvas *c, const char *name, const double *hist, int temp) {
     char s[32];
-    int t = get_cpu_temp_c();
-    snprintf(s, sizeof(s), "CPU %d%%", (int)(g_cpu_pct + 0.5)); words(c, s, G15_TEXT_MED, 2, 1, 0);
-    if (t >= 0) { snprintf(s, sizeof(s), "%d\xB0", t); words(c, s, G15_TEXT_MED, 158, 1, 2); }
-    words(c, "2.5 min", G15_TEXT_SMALL, 80, 2, 1);
+    snprintf(s, sizeof(s), "%s %d%%", name, (int)(hist[FACE_HIST - 1] + 0.5)); words(c, s, G15_TEXT_MED, 2, 1, 0);
+    if (temp >= 0) { snprintf(s, sizeof(s), "%d\xB0", temp); words(c, s, G15_TEXT_MED, 158, 1, 2); }
+    words(c, "2.5 min", G15_TEXT_SMALL, 84, 2, 1);
     int last = -1;
     for (int i = 0; i < FACE_HIST; i++) {
-        int y = 42 - (int)(g_hist_cpu[i] * 31 / 100 + 0.5);
+        int y = 42 - (int)(hist[i] * 31 / 100 + 0.5);
         for (int k = y; k <= 42; k++) if (k == y || (i + k) % 3 == 0) px(c, 2 + i, k, 1);        /* the line, and a light shade below */
         if (last >= 0) for (int k = last < y ? last : y; k <= (last < y ? y : last); k++) px(c, 2 + i, k, 1);
         last = y;
-    }
-}
-
-static void face_network(g15canvas *c) {
-    double top = 64;                        /* KB/s: below that the line would only show noise */
-    for (int i = 0; i < FACE_HIST; i++) { if (g_hist_down[i] > top) top = g_hist_down[i]; if (g_hist_up[i] > top) top = g_hist_up[i]; }
-    char v[16], s[32];
-    format_kbps(g_net_down_kbps, v, sizeof(v)); snprintf(s, sizeof(s), "down %s", v); words(c, s, G15_TEXT_MED, 2, 0, 0);
-    format_kbps(g_net_up_kbps, v, sizeof(v)); snprintf(s, sizeof(s), "up %s", v); words(c, s, G15_TEXT_MED, 158, 0, 2);
-    for (int i = 0; i < FACE_HIST; i++) {
-        px(c, 2 + i, 26, 1);
-        block(c, 2 + i, 26 - (int)lround(g_hist_down[i] / top * 16), 1, (int)lround(g_hist_down[i] / top * 16));
-        for (int k = 1; k <= (int)lround(g_hist_up[i] / top * 16); k++) if ((i + k) % 2 == 0) px(c, 2 + i, 26 + k, 1);
     }
 }
 
@@ -153,6 +138,62 @@ static void face_needles(g15canvas *c) {
     double b = sound(0, 12), h = sound(12, 32);
     bass += (b - bass) * (b > bass ? 0.6 : 0.15); high += (h - high) * (h > high ? 0.6 : 0.15);
     meter(c, 38, 31, 29, bass, "BASS"); meter(c, 121, 31, 29, high, "TREBLE");
+}
+
+/* up at once, down slowly; the mark on top hangs for a while, then falls: 20 pictures a second */
+typedef struct { double v, top; int hang; } vu_t;
+static void vu(vu_t *u, double v) {
+    u->v += (v - u->v) * (v > u->v ? 0.6 : 0.15);
+    if (u->v >= u->top) { u->top = u->v; u->hang = 20; } else if (u->hang > 0) u->hang--; else u->top -= 0.02;
+    if (u->top < 0) u->top = 0;
+}
+
+static void face_needles3(g15canvas *c) {   /* bass, voice, treble */
+    static vu_t u[3];
+    static const char *name[3] = {"BASS", "MID", "TREBLE"};
+    static const int from[4] = {0, 8, 18, 32};
+    for (int i = 0; i < 3; i++) { vu(&u[i], sound(from[i], from[i + 1])); meter(c, 27 + i * 53, 28, 24, u[i].v, name[i]); }
+}
+
+static void face_deck(g15canvas *c) {       /* the two level bars of a tape deck, the loudest moment stays marked */
+    static vu_t u[2];
+    static const char *name[2] = {"BASS", "TREBLE"};
+    vu(&u[0], sound(0, 12)); vu(&u[1], sound(12, 32));
+    for (int i = 0; i < 2; i++) {
+        int y = 1 + i * 19;
+        words(c, name[i], G15_TEXT_MED, 2, y, 0);
+        for (int k = 0; k < 11; k++) block(c, 40 + k * 11, y + (k % 5 ? 4 : 2), 1, k % 5 ? 2 : 4);       /* the scale; its last fifth is drawn thick */
+        block(c, 40 + 88, y + 5, 31, 1);
+        for (int k = 0; k < 39; k++) {
+            double at = (k + 0.5) / 39;
+            if (at <= u[i].v || (int)(u[i].top * 39) == k) block(c, 2 + k * 4, y + 8, 3, 8);
+            else px(c, 3 + k * 4, y + 12, 1);
+        }
+    }
+}
+
+static void face_speakers(g15canvas *c) {   /* two loudspeakers: the cone comes forward with the bass, the small one trembles with the treble */
+    static vu_t low, high;
+    vu(&low, sound(0, 12)); vu(&high, sound(12, 32));
+    for (int i = 0; i < 2; i++) {
+        int x = i ? 114 : 46, k = i ? 1 : -1;
+        double rim[4] = {17, 15.5, 6 + low.v * 8, 2 + low.v * 4};
+        for (int r = 0; r < 4; r++) for (int a = 0; a < 360; a += 2) px(c, (int)lround(x + cos(a * M_PI / 180) * rim[r]), (int)lround(18 + sin(a * M_PI / 180) * rim[r]), 1);
+        for (int y = -5; y <= 5; y++) for (int q = -5; q <= 5; q++) if (y * y + q * q <= (2 + low.v * 4) * (2 + low.v * 4)) px(c, x + q, 18 + y, 1);
+        for (int r = 0; r < 2; r++) { double q = r ? 7 : 2 + high.v * 4; for (int a = 0; a < 360; a += 4) px(c, (int)lround(x + k * 30 + cos(a * M_PI / 180) * q), (int)lround(9 + sin(a * M_PI / 180) * q), 1); }
+        for (int w = 0; w < 3; w++) if (high.v > 0.15 + w * 0.25) block(c, x + k * (26 + w * 4) - 1, 26 - w, 2, 5 + w * 2);     /* and its sound */
+    }
+}
+
+static void face_peaks(g15canvas *c) {      /* bars with marks that hang and fall, as the old player had them */
+    static vu_t u[20];
+    for (int b = 0; b < 20; b++) {
+        double v = g_viz_bars[b] * VIZ_SCALE;
+        vu(&u[b], v > 1 ? 1 : v);
+        int h = (int)(u[b].v * 34 + 0.5), t = (int)(u[b].top * 34 + 0.5);
+        for (int y = 0; y < h; y++) if (y % 3 != 2) block(c, 1 + b * 8, 36 - y, 6, 1);
+        block(c, 1 + b * 8, 36 - (t < 1 ? 0 : t), 6, 1);
+    }
 }
 
 /* ---- L5: music ---- */
@@ -292,7 +333,7 @@ static void face_cockpit(g15canvas *c) {
     static double last;
     static long second = -1;
     static int ct = -1, gt = -1;
-    static double gl;
+    static double gl, disk = -1;
     static long ram, ram_total;
     static unsigned long long vram, vram_total;
     double now = clock_s(), dt = now - last;
@@ -303,7 +344,7 @@ static void face_cockpit(g15canvas *c) {
         second = (long)now;
         ct = get_cpu_temp_c(); gt = gpu_temp_c(1); if (gt < 0) gt = gpu_temp_c(0);
         gl = get_gpu_percent();
-        get_ram_kb(&ram, &ram_total); get_vram_bytes(&vram, &vram_total);
+        get_ram_kb(&ram, &ram_total); get_vram_bytes(&vram, &vram_total); disk = get_disk_percent("/");
         altimeter_t *both[2] = {&cpu, &gpu};
         for (int i = 0; i < 2; i++) {
             memmove(both[i]->hist, both[i]->hist + 1, sizeof(int) * (ALT_SECS - 1)); both[i]->hist[ALT_SECS - 1] = i ? gt : ct;
@@ -317,13 +358,11 @@ static void face_cockpit(g15canvas *c) {
     if (gl >= 0) { snprintf(s, sizeof(s), "%d%%", (int)lround(gl)); words(c, s, G15_TEXT_MED, 102, 0, 2); }
     time_t t = time(NULL);
     strftime(s, sizeof(s), "%H:%M", localtime(&t)); words(c, s, G15_TEXT_MED, 80, 9, 1);
-    /* what the altimeters do not tell: memory of both sides, and the network (all above row 37, the frame hides the rest) */
-    struct { const char *name; char value[16]; } row[3] = {{"RAM", "-"}, {"VRAM", "-"}, {"NET", "-"}};
+    /* what the altimeters do not tell: memory of both sides, and how full the system drive is (all above row 37, the frame hides the rest) */
+    struct { const char *name; char value[16]; } row[3] = {{"RAM", "-"}, {"VRAM", "-"}, {"DISK", "-"}};
     if (ram_total > 0) snprintf(row[0].value, sizeof(row[0].value), "%d%%", (int)lround(100.0 * ram / ram_total));
     if (vram_total > 0) snprintf(row[1].value, sizeof(row[1].value), "%d%%", (int)lround(100.0 * vram / vram_total));
-    double mb = g_net_down_kbps / 1024;
-    if (mb >= 99.95) snprintf(row[2].value, sizeof(row[2].value), "%.0fM", fmin(mb, 9999));        /* no decimal: it would run into its label */
-    else format_kbps(g_net_down_kbps, row[2].value, sizeof(row[2].value));
+    if (disk >= 0) snprintf(row[2].value, sizeof(row[2].value), "%d%%", (int)lround(disk));
     for (int i = 0; i < 3; i++) {
         words(c, row[i].name, G15_TEXT_SMALL, 57, 18 + i * 7, 0);
         words(c, row[i].value, G15_TEXT_MED, 102, 17 + i * 7, 2);
@@ -352,18 +391,61 @@ static void face_airbus_clock(g15canvas *c, const struct tm *t) {
     strftime(s, sizeof(s), "%b", t); words(c, s, G15_TEXT_MED, 148, 30, 1);
 }
 
+/* ---- L1: home ----
+   Quiet when all is well: thin frames. What needs a look turns solid, and the line under the clock says it in words. Nothing below row 36 (a low seat hides it). */
+static void solid(g15canvas *c, int x, int y, int w, int h) {
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) g15r_setPixel(c, i, j, !g15r_getPixel(c, i, j));
+}
+
+typedef struct { const char *name, *unit; double v, limit; const char *fault; } gauge_t;
+static void draw_home_with(g15canvas *c, const struct tm *t, const gauge_t g[6], double disk) {
+    char s[24];
+    const int d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {1, 14, 32, 45};
+    for (int i = 0; i < 4; i++) big_digit(c, d[i], xs[i], 0, 11, 18, 3);
+    block(c, 27, 5, 2, 2); block(c, 27, 11, 2, 2);
+    strftime(s, sizeof(s), "%a %d %b", t); words(c, s, G15_TEXT_SMALL, 29, 21, 1);
+    const char *say = disk >= 92 ? "DISK FULL" : NULL;
+    for (int i = 5; i >= 0; i--) if (g[i].v >= g[i].limit) say = g[i].fault;                   /* the first of them is the worst */
+    words(c, say ? say : "all well", G15_TEXT_SMALL, 29, 30, 1);
+    if (say) solid(c, 0, 28, 58, 9);
+    for (int i = 0; i < 6; i++) {
+        int x = 61 + i % 3 * 33, y = i / 3 * 19;
+        for (int k = 0; k < 33; k++) { px(c, x + k, y, 1); px(c, x + k, y + 17, 1); }
+        for (int k = 0; k < 18; k++) { px(c, x, y + k, 1); px(c, x + 32, y + k, 1); }
+        words(c, g[i].name, G15_TEXT_SMALL, x + 17, y + 2, 1);
+        if (g[i].v < 0) snprintf(s, sizeof(s), "--"); else snprintf(s, sizeof(s), "%d%s", (int)lround(g[i].v), g[i].unit);
+        words(c, s, G15_TEXT_MED, x + 17, y + 9, 1);
+        if (g[i].v >= g[i].limit) solid(c, x + 1, y + 1, 31, 16);
+    }
+}
+
+static void draw_home(g15canvas *c) {
+    time_t now = time(NULL);
+    long ram, ram_total; unsigned long long vram, vram_total;
+    get_ram_kb(&ram, &ram_total); get_vram_bytes(&vram, &vram_total);
+    int gt = gpu_temp_c(1); if (gt < 0) gt = gpu_temp_c(0);
+    const gauge_t g[6] = {
+        {"CPU", "\xB0", get_cpu_temp_c(), 95, "CPU HOT"}, {"LOAD", "%", g_cpu_pct, 101, ""}, {"RAM", "%", ram_total > 0 ? 100.0 * ram / ram_total : -1, 92, "RAM FULL"},
+        {"GPU", "\xB0", gt, 105, "GPU HOT"}, {"LOAD", "%", get_gpu_percent(), 101, ""}, {"VRAM", "%", vram_total > 0 ? 100.0 * vram / vram_total : -1, 95, "VRAM FULL"}};
+    draw_home_with(c, localtime(&now), g, get_disk_percent("/"));
+}
+
 static void draw_face(g15canvas *c, int screen, int face) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     switch (screen * 10 + face) {
         case 21: face_mirror(c); break;
         case 22: face_needles(c); break;
+        case 23: face_needles3(c); break;
+        case 24: face_deck(c); break;
+        case 25: face_speakers(c); break;
+        case 26: face_peaks(c); break;
         case 31: face_big_clock(c, t); break;
         case 32: face_watch(c, t); break;
         case 33: face_airbus_clock(c, t); break;
         case 41: face_dials(c); break;
-        case 42: face_graph(c); break;
-        case 43: face_network(c); break;
+        case 42: face_graph(c, "CPU", g_hist_cpu, get_cpu_temp_c()); break;
+        case 43: { int t = gpu_temp_c(1); face_graph(c, "GPU", g_hist_gpu, t < 0 ? gpu_temp_c(0) : t); break; }
         case 44: face_cockpit(c); break;
         case 51: face_song(c); break;
         case 52: face_tape(c); break;

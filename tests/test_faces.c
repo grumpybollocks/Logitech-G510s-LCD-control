@@ -42,8 +42,8 @@ int main(int argc, char **argv) {
         snprintf(g_media_title, sizeof(g_media_title), "%s", songs[s][0]); snprintf(g_media_artist, sizeof(g_media_artist), "%s", songs[s][1]);
         snprintf(g_media_elapsed, sizeof(g_media_elapsed), "%s", songs[s][2]);
         for (int i = 0; i < FACE_HIST; i++) {
-            g_cpu_pct = s == 1 ? 0 : 50 + 45 * sin(i / 9.0) * sin(i / 23.0); g_net_down_kbps = s == 1 ? 0 : 2000 * fabs(sin(i / 17.0)) * (s == 3 ? 1e6 : 1); g_net_up_kbps = g_net_down_kbps / 3;
-            face_history_tick(1);
+            g_cpu_pct = s == 1 ? 0 : 50 + 45 * sin(i / 9.0) * sin(i / 23.0); 
+            face_history_tick(1); g_hist_gpu[FACE_HIST - 1] = s == 1 ? 0 : 50 + 40 * sin(i / 14.0) * cos(i / 31.0);
         }
         for (int i = 0; i < VIZ_NUM_BARS; i++) g_viz_bars[i] = s == 1 ? 0 : (s == 3 ? 99 : 0.045 * exp(-i / 12.0));
         for (int screen = 2; screen <= 5; screen++)
@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
             }
     }
     CHECK(ok, "every face draws something with ordinary, missing and absurd data");
-    CHECK(n == 11 && !alike, "%d faces, no two alike", n);
+    CHECK(n == 15 && !alike, "%d faces, no two alike", n);
     g_cpu_pct = 11; face_history_tick(1); g_cpu_pct = 77; face_history_tick(2);
     CHECK(g_hist_cpu[FACE_HIST - 1] == 77 && g_hist_cpu[FACE_HIST - 2] == 77 && g_hist_cpu[FACE_HIST - 3] == 11, "2 s between two calls = 2 columns");
     face_history_tick(1000000); CHECK(g_hist_cpu[0] == 77, "after a long sleep of the PC: full width, no endless loop");
@@ -83,15 +83,28 @@ int main(int argc, char **argv) {
     }
     for (int y = 0; y < 43; y++) for (int x = 4; x < 76; x++) if (!g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y)) { if (y < 8 && x > 55) told++; if (y > 36 && x < 40) hidden++; }
     CHECK(told > 5 && !hidden, "cockpit: the load stands in the top rows, none of it in the lowest");
-    /* between the altimeters stand numbers: the network figure follows its value, stays clear of its label, nothing below row 36 */
-    int moved = 0, under = 0, touch = 0; static const double nets[2] = {0, 1023999};
+    /* between the altimeters stand numbers: clear of their labels, nothing below row 36, and no network figure */
+    int under = 0, moved = 0; g15canvas net[2];
     for (int i = 0; i < 2; i++) {
-        g_net_down_kbps = nets[i]; g15r_clearScreen(&low[i], G15_COLOR_WHITE); draw_face(&low[i], 4, 4);
-        for (int x = 57; x < 103; x++) for (int y = 37; y < 43; y++) under += g15r_getPixel(&low[i], x, y) != 0;
-        for (int y = 31; y < 37; y++) touch += g15r_getPixel(&low[i], 70, y) != 0;
+        memset(&net[i], 0, sizeof(net[i])); g15r_initCanvas(&net[i]);
+        g_net_down_kbps = i ? 1023999 : 0; draw_face(&net[i], 4, 4);
+        for (int x = 57; x < 103; x++) for (int y = 37; y < 43; y++) under += g15r_getPixel(&net[i], x, y) != 0;
     }
-    for (int y = 31; y < 37; y++) for (int x = 57; x < 103; x++) moved += !g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y);
-    CHECK(moved > 5 && !under && !touch, "cockpit: the network figure is told in the middle, clear of its label and the hidden rows");
+    for (int y = 17; y < 37; y++) for (int x = 57; x < 103; x++) moved += !g15r_getPixel(&net[0], x, y) != !g15r_getPixel(&net[1], x, y);
+    CHECK(!under && !moved, "cockpit: nothing in the hidden rows, and the network is not told");
+    /* home: quiet when all is well, solid and in words when not; nothing below row 36 */
+    struct tm noon = {.tm_hour = 12, .tm_min = 48, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3};
+    gauge_t well[6] = {{"CPU", "\xB0", 58, 95, "CPU HOT"}, {"LOAD", "%", 100, 101, ""}, {"RAM", "%", 27, 92, "RAM FULL"}, {"GPU", "\xB0", 61, 105, "GPU HOT"}, {"LOAD", "%", 7, 101, ""}, {"VRAM", "%", -1, 95, "VRAM FULL"}};
+    int ink[3], deep = 0;
+    for (int i = 0; i < 3; i++) {
+        g15r_clearScreen(&c, G15_COLOR_WHITE);
+        if (i == 1) well[3].v = 107;
+        if (i == 2) well[3].v = 61;
+        draw_home_with(&c, &noon, well, i == 2 ? 95 : 60); ink[i] = lit(&c);
+        for (int x = 0; x < 160; x++) for (int y = 37; y < 43; y++) deep += g15r_getPixel(&c, x, y) != 0;
+        if (argc > 1) { char p[300]; snprintf(p, sizeof(p), "%s/home-%d.ppm", argv[1], i); write_ppm(&c, p); }
+    }
+    CHECK(!deep && ink[1] > ink[0] + 400 && ink[2] > ink[0] + 200, "home: a hot card turns solid, a full drive is said (%d, %d, %d dots), nothing in the lowest rows", ink[0], ink[1], ink[2]);
     struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
     g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);
     for (int x = 0; x < 160; x++) { for (int y = 0; y < 6; y++) scale += g15r_getPixel(&c, x, y) != 0; for (int y = 40; y < 43; y++) below += g15r_getPixel(&c, x, y) != 0; }

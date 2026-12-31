@@ -341,16 +341,16 @@ def read_active_screen_num():
     the live daemon's read_screen() feeds into), so no translation is
     needed here beyond passing the real value through unchanged.
 
-    Falls back to 0 (stats -- the real default) for anything
+    Falls back to L1_SCREENS[0] (home, the real default) for anything
     unreadable: state file missing (service not running yet),
-    malformed, or a stray value outside the real 0-5 range."""
+    malformed, or a stray value outside the real 0-6 range."""
     import os
     runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
     try:
         s = int(Path(runtime, "g510lcd_screen").read_text().strip())
     except Exception:
-        return 0
-    return s if 0 <= s <= 5 else 0
+        return L1_SCREENS[0]
+    return s if 0 <= s <= 6 else L1_SCREENS[0]
 
 def read_faces():
     """The face each of L2-L5 shows, 0 = your own screen (faces_state.h)."""
@@ -362,11 +362,24 @@ def read_faces():
 
 # the built-in faces behind each key, in the order of faces.h (draw_face); the count must match FACE_COUNT in faces_state.h
 FACE_NAMES = {
-    "L2": ["Mirrored equalizer", "Two needles"],
+    "L1": ["Home", "Stats", "Clock"],
+    "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks"],
     "L3": ["Big clock", "Watch", "Airbus clock"],
-    "L4": ["Heat dials", "CPU graph", "Network graph", "Airbus cockpit"],
+    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit"],
     "L5": ["Song in large", "Cassette"],
 }
+
+# L1 has no screen of your own: its three screens and their numbers in the state file, in the order of the key (faces_state.h)
+L1_SCREENS = [6, 0, 1]
+
+
+def screen_name(num, faces=(0, 0, 0, 0)):
+    """What the keyboard shows, in words: "L1 · Home", "L4 · Airbus cockpit", "L3"."""
+    if num in L1_SCREENS:
+        return "L1 · " + FACE_NAMES["L1"][L1_SCREENS.index(num)]
+    face = faces[num - 2]
+    return f"L{num}" + (" · " + FACE_NAMES[f"L{num}"][face - 1] if 0 < face <= len(FACE_NAMES[f"L{num}"]) else "")
+
 
 COLOR_RGB = {
     "Blue-Violet": (110, 0, 255),
@@ -1373,13 +1386,7 @@ def sensor_display_name(key):
     return key
 
 CUSTOM_SCREEN_KEYS = ["L2", "L3", "L4", "L5"]
-# L1 is the built-in clock screen (drawn by draw_clock_screen() in C,
-# not draw_custom_screen()) -- it has no ELEMENT lines of its own and
-# was never meant to be edited here. Included in the tab's screen
-# selector as a read-only preview only, per user request ("make a
-# preview panel for L1 too") -- kept separate from CUSTOM_SCREEN_KEYS
-# so load/save_custom_screens (which only know about real SCREEN
-# blocks) are untouched.
+# L1 has three built-in screens (L1_SCREENS) and no ELEMENT lines of its own: it can be looked at here, not edited.
 SCREEN_PREVIEW_KEYS = ["L1"] + CUSTOM_SCREEN_KEYS
 
 
@@ -2130,10 +2137,10 @@ class CustomScreensTab(QWidget):
         screen_row.setSpacing(8)
         self.screen_buttons = {}
         for key in SCREEN_PREVIEW_KEYS:
-            btn = QPushButton("L1 · Clock" if key == "L1" else key)
+            btn = QPushButton("L1 · Home" if key == "L1" else key)
             btn.setCheckable(True)
             btn.setObjectName("ScreenPill")
-            btn.setToolTip("The L1 clock screen (reference only)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
+            btn.setToolTip("The main screen: home, stats and clock (press L1 again for the next)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
             btn.clicked.connect(lambda _, k=key: self.select_screen(k))
             screen_row.addWidget(btn)
             self.screen_buttons[key] = btn
@@ -2379,7 +2386,7 @@ class CustomScreensTab(QWidget):
 
     def _fill_faces(self):
         self.face_combo.clear()
-        self.face_combo.addItems(["My own screen"] + FACE_NAMES.get(self.current_screen, []))
+        self.face_combo.addItems(([] if self.current_screen == "L1" else ["My own screen"]) + FACE_NAMES.get(self.current_screen, []))
         self.face_combo.setCurrentIndex(self.face)
         self.face_combo.setVisible(self.current_screen in FACE_NAMES)
 
@@ -2389,7 +2396,7 @@ class CustomScreensTab(QWidget):
         for k, btn in self.screen_buttons.items():
             btn.setChecked(k == key)
         editable = key != "L1" and not face
-        l1_reason = "" if editable else "L1 is the built-in clock -- it can't be edited." if key == "L1" else "A built-in face can't be edited -- pick \"My own screen\" above."
+        l1_reason = "" if editable else "L1 is the main screen: its three pictures can't be edited." if key == "L1" else "A built-in face can't be edited -- pick \"My own screen\" above."
         self.sensor_combo.setEnabled(editable)
         self.sensor_combo.setToolTip(l1_reason)
         self.style_combo.setEnabled(editable)
@@ -2465,27 +2472,8 @@ class CustomScreensTab(QWidget):
             self.font_size_combo.setCurrentIndex(MAX_BAR_FONT_SIZE)
 
     def screen_number(self):
-        # L1 used to hardcode to 1 (the clock) always -- but L1 really
-        # toggles between two real screens (stats and clock, see
-        # read_active_screen_num()'s own docstring). Direct report:
-        # "the main page preview shows L1 stats but the custom page
-        # still shows just the time" -- this tab's own "reference"
-        # preview was the one still hardcoded.
-        #
-        # Not a blind copy of read_active_screen_num() though: if the
-        # real current screen is 2-5 (some OTHER screen is live right
-        # now), showing that here would make the "L1" tab display an
-        # unrelated custom screen's content, which is wrong regardless
-        # of what's live elsewhere. g510_lcd_buttons.c's own L1 button
-        # handler (`cur >= 2 ? 0 : ...`) always resets to stats (0)
-        # when pressed from any other screen -- read directly from the
-        # real source, not assumed -- so that's the accurate answer
-        # for "what would L1 show right now" whenever L1 isn't the one
-        # currently active.
-        if self.current_screen == "L1":
-            live = read_active_screen_num()
-            return live if live in (0, 1) else 0
-        return int(self.current_screen[1])  # "L2" -> 2
+        """The number of the picked screen in the state file: L1 has three of them, L2-L5 are 2 to 5."""
+        return L1_SCREENS[self.face] if self.current_screen == "L1" else int(self.current_screen[1])
 
     def _choose_secondary_disk(self):
         """(2026-11-14) The secondary-disk sensor needs to know WHICH drive:
@@ -2898,7 +2886,7 @@ class CustomScreensTab(QWidget):
 
         if self.current_screen == "L1" or self.face:
             self.fix_overflow_btn.hide()
-            info = QLabel("L1 is the built-in clock screen -- shown here for reference, not editable." if self.current_screen == "L1"
+            info = QLabel("The main screen: home, stats and clock. Pick one above; it can't be edited." if self.current_screen == "L1"
                           else "A built-in face -- pick \"My own screen\" above to edit yours. It stays as it is.")
             info.setWordWrap(True)
             info.setObjectName("Status")
@@ -3008,12 +2996,12 @@ class CustomScreensTab(QWidget):
     def on_show_on_keyboard(self):
         """Switch the real LCD to this screen: writes the same runtime state file
         the L-buttons write (g510_lcd_buttons.c write_screen), atomically."""
-        num = 1 if self.current_screen == "L1" else int(self.current_screen[1])
+        num = self.screen_number()
         runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
         tmp = runtime / "g510lcd_screen.tmp"
         faces = read_faces()
         try:
-            if num >= 2 and faces[num - 2] != self.face:   # what is picked here, not the face the key was pressed to
+            if self.current_screen != "L1" and faces[num - 2] != self.face:   # what is picked here, not the face the key was pressed to
                 faces[num - 2] = self.face
                 atomic_write_text(DATA_DIR / "faces", " ".join(map(str, faces)) + "\n")
             tmp.write_text(f"{num}\n")
@@ -3025,13 +3013,9 @@ class CustomScreensTab(QWidget):
 
     def update_on_keyboard_label(self):
         live = read_active_screen_num()
-        shown = {0: "Stats", 1: "L1 · Clock"}.get(live, f"L{live}")
-        face = read_faces()[live - 2] if live >= 2 else 0
-        if 0 < face <= len(FACE_NAMES.get(shown, [])):
-            shown += " · " + FACE_NAMES[shown][face - 1]
-        self.on_keyboard_label.setText(f"Keyboard shows: {shown}")
-        here = 1 if self.current_screen == "L1" else int(self.current_screen[1])
-        self.show_on_kb_btn.setEnabled(live != here or (here >= 2 and read_faces()[here - 2] != self.face))
+        self.on_keyboard_label.setText(f"Keyboard shows: {screen_name(live, read_faces())}")
+        here = self.screen_number()
+        self.show_on_kb_btn.setEnabled(live != here or (self.current_screen != "L1" and read_faces()[here - 2] != self.face))
 
     def refresh_preview(self):
         # Image resize regen now happens on a background worker (see
@@ -3175,7 +3159,7 @@ class MainWindow(QMainWindow):
         self.chip_service.setVisible(up is not None)
         self._set_chip(self.chip_profile, f"Profile {self.keyboard_tab.current_profile}", "accent")
         screen = read_active_screen_num()
-        self._set_chip(self.chip_screen, "LCD: stats" if screen == 0 else f"LCD: L{screen}", "")
+        self._set_chip(self.chip_screen, "LCD: " + screen_name(screen), "")
 
     def on_save_all(self):
         """Real disk round-trip verification, not a cosmetic no-op:
