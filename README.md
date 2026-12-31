@@ -9,36 +9,31 @@ G510s, properly working on Linux.** Logitech's own software is
 Windows-only and everything else out there is old, abandoned or
 half-broken, so this talks to the keyboard directly.
 
-![G510s Control: keyboard page, the LCD above it showing the song that's playing](docs/screenshots/g510s-control-keyboard.png)
+![G510s Control: keyboard page, the LCD above it showing the Airbus cockpit](docs/screenshots/g510s-control-keyboard.png)
 
-*Keyboard page: the live LCD (here the song title, time and visualizer), the
-backlight, the macros in the current profile and the background services.*
+*Keyboard page: the live LCD (here the Airbus cockpit), the backlight, the macros in the current profile and the background services.*
 
 ![G510s Control: LCD Screens page, editing L5 with the live visualizer](docs/screenshots/g510s-control-screens.png)
 
-*LCD Screens page: pick L2–L5, drag things around on the live preview, add
+*LCD Screens page, your own screen: drag things around on the live preview, add
 sensors, images, text or a visualizer, and send the screen to the keyboard.*
+
+![G510s Control: LCD Screens page, the Airbus cockpit picked for L4](docs/screenshots/g510s-control-faces.png)
+
+*The same page with a ready-made face: choose the key, choose the face, see it
+live, **Show on keyboard**.*
 
 ## What you get
 
 - **Live stats on the LCD** — CPU, RAM, VRAM and temperature, plus an
-  analog clock on L1.
+  analog clock, both on L1.
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
-- **An Airbus on the desk** — L4: two altimeters for the heat of processor and
-  graphics card, figures that roll like the real thing, climb and descent
-  arrows, and between them load, time, RAM, VRAM and download speed; L3: its
-  clock, with the time running past a pointer. Nothing to read in the lowest rows, which a low seat hides.
-
-  <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="The Airbus cockpit on L4: CPU and GPU temperature altimeters, with load, time, RAM, VRAM and download speed between them" width="640">
-- **Pick a face in the app** — LCD Screens page: choose the key, choose the
-  face, see it live, **Show on keyboard**.
-- **More faces behind every key** — press the same L key again: L2 a
-  mirrored equalizer and two needles, L3 a big clock and a watch, L4 heat
-  dials, a CPU graph and a network graph, L5 the song in large and a
-  cassette whose tape follows the song. One more press and your own screen
-  is back; each key remembers its face.
+- **Eleven ready-made faces** — clocks, needles, graphs, a cassette and an
+  Airbus cockpit behind L2–L5: press the same key again for the next one, or
+  pick it in the app. Each key remembers its face.
+  [See them all](#every-screen-in-pictures).
 - **A little Winamp on your keyboard** — equalizer bars for whatever's
   playing, plus the song title, artist and elapsed time.
 - **RGB backlight** colour and brightness, restored on every boot and
@@ -58,6 +53,22 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
   at a glance whether the keyboard and services are up.
 - **Runs as your normal user** as three small background services,
   starts at login, and survives unplugging the keyboard or its headset.
+
+## Every screen, in pictures
+
+Drawn by the same program that drives the keyboard, pixel for pixel (song and
+graphs are sample data). Press an L key again for its next face; the one after
+the last is your own screen.
+
+| Key | | |
+| --- | --- | --- |
+| **L1** | <img src="docs/screenshots/lcd-l1-stats.png" alt="Stats: load, heat, graphics memory, memory" width="340"><br>Stats: load, heat, graphics memory, memory | <img src="docs/screenshots/lcd-l1-clock.png" alt="Clock" width="340"><br>Clock |
+| **L2** sound | <img src="docs/screenshots/lcd-l2-mirrored-equalizer.png" alt="Mirrored equalizer" width="340"><br>Mirrored equalizer | <img src="docs/screenshots/lcd-l2-two-needles.png" alt="Two needles: bass and treble" width="340"><br>Two needles: bass and treble |
+| **L3** time | <img src="docs/screenshots/lcd-l3-big-clock.png" alt="Big clock" width="340"><br>Big clock | <img src="docs/screenshots/lcd-l3-watch.png" alt="Watch" width="340"><br>Watch |
+|  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer |  |
+| **L4** the PC | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and download speed" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and download speed | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
+|  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-network-graph.png" alt="Network graph: down and up" width="340"><br>Network graph: down and up |
+| **L5** music | <img src="docs/screenshots/lcd-l5-song.png" alt="Song in large" width="340"><br>Song in large | <img src="docs/screenshots/lcd-l5-cassette.png" alt="Cassette: the tape follows the song" width="340"><br>Cassette: the tape follows the song |
 
 ## Install
 
@@ -269,7 +280,7 @@ keyboard or your saved settings.
   details, every bug hit and fixed, fonts, udev rules.
 - [`G510_CUSTOM_SCREENS_HOWTO.md`](G510_CUSTOM_SCREENS_HOWTO.md) — how
   to use the Custom Screens editor.
-- [`BRANCHES.md`](BRANCHES.md) — branch history.
+- [`BRANCHES.md`](BRANCHES.md) — how changes reach `main`, and what each one was.
 
 **Looking for the G910?** That app moved to its own repo:
 [grumpybollocks/g910-control](https://github.com/grumpybollocks/g910-control).
