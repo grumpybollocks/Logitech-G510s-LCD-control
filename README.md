@@ -26,11 +26,11 @@ live, **Show on keyboard**.*
 ## What you get
 
 - **Live stats on the LCD** — CPU, RAM, VRAM and temperature, plus an
-  analog clock, both on L1.
+  analog clock, on L1 behind the home screen.
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
-- **Eleven ready-made faces** — clocks, needles, graphs, a cassette and an
+- **Fifteen ready-made faces** — clocks, needles, graphs, a cassette and an
   Airbus cockpit behind L2–L5: press the same key again for the next one, or
   pick it in the app. Each key remembers its face.
   [See them all](#every-screen-in-pictures).
@@ -57,8 +57,42 @@ live, **Show on keyboard**.*
 ## Every screen, in pictures
 
 Drawn by the same program that drives the keyboard, pixel for pixel (song and
-graphs are sample data). Press an L key again for its next face; the one after
-the last is your own screen.
+graphs are sample data).
+
+### What each key does
+
+The first press shows the key's screen, as you last left it. Each further press
+of the same key moves along the row below, then starts again.
+
+| Key | Press by press |
+| --- | --- |
+| **L1** | home → stats → clock. From any other key, L1 goes straight home. |
+| **L2** | mirrored equalizer → two needles → three needles → tape deck → loudspeakers → falling peaks → your own screen |
+| **L3** | big clock → watch → Airbus clock → your own screen |
+| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → your own screen |
+| **L5** | song in large → cassette → your own screen |
+
+| Screen | What it shows |
+| --- | --- |
+| Home | Time and date; CPU and GPU temperature and load; RAM and VRAM. A box turns solid and the line under the clock says why: CPU from 95°, GPU from 105°, RAM from 92 %, VRAM from 95 %, system drive from 92 %. |
+| Stats | CPU load and clock speed, RAM, VRAM, CPU temperature with the highest seen. |
+| Clock | Digital time and date beside an analog face. |
+| Mirrored equalizer | The sound as bars, bass in the middle. |
+| Two / three needles | Bass and treble; with three, voice too. |
+| Tape deck | Two level bars that mark the loudest moment. |
+| Loudspeakers | The cones move with the bass, the small ones with the treble. |
+| Falling peaks | Bars with marks that hang, then fall. |
+| Big clock | Large time, date and weekday, a seconds bar. |
+| Watch | A round watch with hands. |
+| Airbus clock | The time in large figures, running past a pointer on a tape. |
+| Heat dials | CPU and GPU temperature on two needle instruments. |
+| CPU / GPU graph | Load over the last 2.5 minutes, with load and temperature now. |
+| Airbus cockpit | Altimeters for CPU and GPU temperature, with load bars and arrows for rising or falling; between them both loads, time, RAM, VRAM and system drive. |
+| Song in large | Title, artist and how far the song is. |
+| Cassette | Title and artist; the tape moves from reel to reel with the song. |
+| Your own screen | What you built on the app's **LCD Screens** page. |
+
+### Pictures
 
 | Key | | |
 | --- | --- | --- |
