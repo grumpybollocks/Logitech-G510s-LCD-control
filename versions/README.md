@@ -19,7 +19,5 @@ the current `g510_app.py`).
 ## Later versions
 
 The next milestone (G-Keys tab: recording, playback via `ydotool`,
-M1/M2/M3 profiles) is documented in the main `README.txt` rather than
-snapshotted here, since it's still actively being finished (M-key
-profile-switching verification is paused, see the STATUS block at the
-top of `README.txt`).
+M1/M2/M3 profiles) and everything after it is in the git history rather than snapshotted
+here; the current state is described in the main `README.md`.

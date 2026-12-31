@@ -1,7 +1,7 @@
 # Custom Screens — How to Use It
 
-The "Custom Screens" tab lets you build your own little dashboards for
-the L2-L5 buttons on the keyboard. Here's the whole thing, short version.
+The **LCD Screens** page of the app lets you build your own little dashboards
+for the L2-L5 buttons on the keyboard, or pick a ready-made face. Here's the whole thing, short version.
 
 ## The basics
 
@@ -9,7 +9,7 @@ the L2-L5 buttons on the keyboard. Here's the whole thing, short version.
    - **L1 is a live preview, not editable.** It's the built-in clock —
      pressing the physical L1 button on the keyboard cycles it between
      the clock and the CPU/RAM/VRAM/TEMP stats screen, same as it
-     always has. This tab just mirrors whichever of those two is
+     always has. This page just mirrors whichever of those two is
      currently showing so you can see it without reaching for the
      keyboard; the Add/Import controls are disabled here (hover them
      for a tooltip explaining why) since there's nothing to edit.
@@ -51,6 +51,21 @@ the L2-L5 buttons on the keyboard. Here's the whole thing, short version.
 That's it. **Nothing needs a Save button** — every change (move,
 resize, add, remove) saves itself instantly.
 
+## Ready-made faces
+
+Each of L2-L5 also has built-in faces (clocks, needles, graphs, a cassette, an
+Airbus cockpit; [pictures in the README](README.md#every-screen-in-pictures)).
+
+- **In the app:** pick the key, then the face in the list beside the keys, then
+  **Show on keyboard**.
+- **On the keyboard:** press the same L key again for its next face. After the
+  last one your own screen comes back.
+
+A face can't be edited, and picking one leaves your own screen as it is: choose
+**My own screen** in the same list to go on editing.
+
+![A ready-made face picked for L4](docs/screenshots/g510s-control-faces.png)
+
 ## Things worth knowing
 
 - **The screen is tiny** — 160×43 pixels, same as the real LCD. If you
@@ -81,7 +96,6 @@ resize, add, remove) saves itself instantly.
 
 ## Bringing it to the real keyboard
 
-Once your custom screen looks right in the app, press the matching
-physical L-button on the keyboard (L2, L3, L4, or L5) to see it live.
-If the keyboard doesn't seem to reflect your latest changes, it might
-need the LCD service restarted — ask for that if you're not sure how.
+Click **Show on keyboard**, or press the matching L key on the keyboard (again,
+if it shows one of its faces). If the keyboard doesn't show your latest changes,
+click **Check & Fix Problems** on the Keyboard page.

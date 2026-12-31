@@ -1,10 +1,8 @@
 # G510s LCD Stats Screen + Buttons + Backlight
 
-Full technical deep-dive for the G510s app: protocol details, bug
-history, build gotchas. This predates the two-keyboard repo landing
-page (`README.md`), so it refers to itself as "this project"
-throughout. Start with **Current Status** below, then jump to a
-specific section as needed.
+Full technical deep-dive for the G510s app: protocol details, bug history,
+build gotchas. For what the app does, with pictures, see the
+[README](README.md).
 
 ## Something broke? Click Check & Fix Problems
 
@@ -27,7 +25,17 @@ tests in `tests/test_doctor.py`). Plan and reasons: `docs/PLAN_DOCTOR.md`.
 
 ## Current Status
 
-Skip ahead to a specific section below if you need deep detail on something in particular.
+**31 December 2026:** everything described in this file is on `main` and in
+daily use on a real G510s. The newest parts are the eleven ready-made faces
+behind L2-L5 (`src/faces.h`, pictures in the
+[README](README.md#every-screen-in-pictures)) and the Airbus cockpit with RAM,
+VRAM and download speed. There is no release tag yet.
+
+### History of this status
+
+Kept for the reasons and measurements. Words such as "not on main", "not
+confirmed" and "tagged", and the branch and tag names, describe the day each
+entry was written.
 
 **v1.0 TAGGED** (git tag `v1.0`, pushed). Everything in the v1.0 section below is DONE and confirmed working by the user — don't re-diagnose any of it, only read further sections if something specific is actually broken.
 
@@ -105,9 +113,10 @@ Turns the Logitech G510s keyboard's built-in LCD into a live CPU/RAM/VRAM/TEMP d
 
 | File | Description |
 | --- | --- |
-| `g510_app.py` | PRIMARY UI (PyQt5). Backlight + G-Keys merged into one tab (canvas-based, see `g510_canvas.py`); Custom Screens is a separate tab, currently WIP, see STATUS block above. |
+| `g510_app.py` | PRIMARY UI (PyQt5). Backlight + G-Keys merged into one tab (canvas-based, see `g510_canvas.py`); LCD Screens (your own screens and the built-in faces) is the second page. |
 | `g510_canvas.py` | Real keyboard-shaped canvas for the Backlight + G-Keys tab -- `QPainter`-based rendering, per-key `Cell` geometry. See `G510_CANVAS_PLAN.md`. |
 | `g510_lcd_stats.c` | draws the screen(s), the main program |
+| `faces.h`, `faces_state.h` | the eleven built-in faces, and which one each key shows |
 | `g510_lcd_buttons.c` | listens for L1-L5 presses |
 | `png-to-lcd.py` | PNG -> raw 1bpp bitmap converter, called by the GUI's "Import Image..." button |
 | `g510-lcd-stats.service` | systemd --user unit for the above |
@@ -180,9 +189,13 @@ A single file, `$XDG_RUNTIME_DIR/g510lcd_screen`, holds one number:
 
 - `0` = the stats screen (CPU/TEMP/VRAM/RAM, in that vertical order)
 - `1` = a clock (digital time+date on the left, plus an analog clock face on the right — see ANALOG CLOCK below)
-- `2-5` = "L2".."L5" test screens (see BUTTONS below)
+- `2-5` = L2 to L5: your own screen or one of its built-in faces (see Buttons below)
 
-`g510_lcd_stats.c` re-reads this file every loop iteration (~1-2s) and draws whichever screen it says. `g510_lcd_buttons.c` is the only thing that ever WRITES to this file. To add a new screen: write a new `draw_XXX_screen()` function, add a branch for its number in `main()`'s loop, and make some button set that number in `g510_lcd_buttons.c`.
+`g510_lcd_stats.c` re-reads this file every loop iteration (~1-2s) and draws whichever screen it says. `g510_lcd_buttons.c` writes it on a key press, and the app's **Show on keyboard** writes it too.
+
+Which face each key shows is a second file, `~/.local/share/g510-lcd/faces`: four numbers for L2 to L5, `0` = your own screen (`src/faces_state.h`). The faces themselves are drawn in `src/faces.h`; the count there, in `faces_state.h` and in `FACE_NAMES` of `g510_app.py` must agree, and `tests/test_screens_page.py` checks it.
+
+ To add a new screen: write a new `draw_XXX_screen()` function, add a branch for its number in `main()`'s loop, and make some button set that number in `g510_lcd_buttons.c`.
 
 ### Analog clock (L1, right side)
 
@@ -203,11 +216,11 @@ Built and self-verified (compiled `-Wall -Wextra` clean, regression suite green,
 
 Real, standard Linux keycodes — no HID remapping was needed, unlike the media keys (see MEDIA KEYS FIX above for that story). Confirmed by testing each button individually:
 
-- L1 = 696 (`KEY_KBD_LCD_MENU1`) — cycles: stats -> clock -> stats... (if currently on an L2-L5 test screen, L1 returns to stats)
-- L2 = 697 (`KEY_KBD_LCD_MENU2`) — shows "L2" on screen (test/placeholder)
+- L1 = 696 (`KEY_KBD_LCD_MENU1`) — cycles: stats -> clock -> stats... (if currently on L2-L5, L1 returns to stats)
+- L2 = 697 (`KEY_KBD_LCD_MENU2`) — shows the L2 screen; pressed again, its next face, and after the last one your own screen
 - L3 = 698, L4 = 699, L5 = 700 — same pattern
 
-These switches BOUNCE (one physical press can fire 2-4 raw events) — `g510_lcd_buttons.c` has a 400ms debounce per key, don't remove it. L2-L5 currently do nothing but confirm the press — to actually program them, edit the `else` branch in `g510_lcd_buttons.c`'s main loop (the one that currently just calls `write_screen()`+`log_button()`).
+These switches BOUNCE (one physical press can fire 2-4 raw events) — `g510_lcd_buttons.c` has a 400ms debounce per key, don't remove it. The face of each key is remembered over a restart (`next_face()`).
 
 ## Fonts
 

@@ -44,7 +44,10 @@ works — that's the bar.
 
 ## Status
 
-**Done and verified this pass**, on the machine with the actual G510s
+Ubuntu 24.04 was added later and tested on a fresh install; which Linux
+works is listed in the [README](README.md#which-linux).
+
+**Done and verified in September 2026**, on the machine with the actual G510s
 hardware — `install.sh` generates all 5 desktop launchers fresh from
 the resolved `$DIR`. Tested by running just the shortcut-generation
 logic in isolation (not the full installer, which would trigger
@@ -73,6 +76,6 @@ for a "git clone + run install.sh" install; a real AUR package
 `/usr/lib/udev/rules.d/` for the udev rule, pacman's own `depends=`
 handling dependency resolution instead of a hand-rolled script) is the
 next step under consideration for going all the way from "anyone can
-clone and run this" to "anyone can just `yay -S` it" (a real
-`packaging/g510-lcd/` PKGBUILD already exists on `g510s-dev`, see the
-table in the main README) — not yet started here on `main`.
+clone and run this" to "anyone can just `yay -S` it". A
+PKGBUILD is ready in `packaging/g510-lcd/`; it waits for the first release
+tag.

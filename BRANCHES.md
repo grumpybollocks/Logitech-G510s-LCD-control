@@ -29,56 +29,25 @@ that same verification and have since been deleted from this repo too
 was taken first, so none of it is actually unrecoverable even though
 it's gone from GitHub now.
 
-## Active branches
+## How changes reach `main`
 
-- **`main`** -- the G510s app: LCD stats display, backlight, G-key
-  macros. Tagged `v1.0`.
-- **`g510s-dev`** -- active development, driven from the machine with
-  the actual G510s hardware attached (this app can only be tested for
-  real from there). This is the canonical branch for ongoing work;
-  merges back into `main` when a feature is done and physically
-  confirmed on the real keyboard -- nothing gets tagged or merged
-  before that, standing rule, not a delay.
-- **`perf/on-demand-capture-sensor-lookup`** (2026-11-02) -- system-impact
-  audit fixes: audio capture and `playerctl` only while the visible
-  screen needs them, capture restart 30 s -> 300 s, sensors looked up
-  by driver name instead of hwmonN/cardN numbers, no per-frame log flood
-  when the LCD is unplugged, plus `tests/run-tests.sh`. Opened as a
-  draft PR; merges into `main` after the physical check on the real
-  keyboard (see G510_README.md, Current Status).
-- **`feat/media-key-fallback`** (2026-11-30) -- media Next/Previous
-  stopped working for YouTube Music in Brave after the Plasma 6.8.2
-  update (KDE drops them). `g510_media_fallback.py` sends the skip
-  itself when KDE doesn't. Merged as PR #21; since PR #22 it runs inside
-  the macro service instead of its own. See G510_README.md, Media Keys Fix #5.
-- **`docs/plan-doctor`** (2026-11-30) -- the app's Repair button
-  (`g510_doctor.py`) + a notify-only check after every package update
-  (`g510-doctor.path`). PR #22; plan in docs/PLAN_DOCTOR.md.
+`main` is the only long-lived branch. Every change gets a short branch and a
+pull request, passes `tests/run-tests.sh`, and is merged. The full list, with
+the reasons, is under
+[merged pull requests](https://github.com/grumpybollocks/Logitech-G510s-LCD-control/pulls?q=is%3Apr+is%3Amerged);
+the milestones:
 
-- **`feat/new-interface`** (2026-11-29) -- new look for the app, matching
-  the sibling G910 app: header with Keyboard / LCD Screens buttons and
-  status chips, cards for backlight, macros and services, a list of
-  the macros in the current profile, a colour picker, and a clear
-  message when Apply is clicked with the keyboard unplugged. Tested
-  with the project tests and offscreen only; the screenshots in the
-  README were rendered without a keyboard attached. Opened as a draft
-  PR; merges into `main` after the physical check on the real keyboard.
+| Date (2026) | Pull request | What it brought |
+| --- | --- | --- |
+| 21 Sep | #1 | a memory leak of about 1 GB an hour stopped, with a test that catches it |
+| 2 Nov | #4 | sound and song lookups only while the screen on the LCD needs them |
+| 10 Nov | #5, #6, #7, #10 | works with the headset unplugged; Intel, NVIDIA and other boards; full audit; Ubuntu/Debian installer |
+| 14 Nov | #14, #15 | FanPilot sensors; 22 fixes across the app |
+| 30 Nov | #21, #22, #23 | media keys that KDE drops; the new look and **Check & Fix Problems**; polish |
+| 30 Dec | #24, #25, #26 | eleven ready-made faces for L2-L5, two of them Airbus; the open November drafts |
+| 31 Dec | #27 | the Airbus cockpit shows RAM, VRAM and download speed |
 
-## Historical / frozen branches (kept for reference, not deleted)
-
-- **`legacy-yad-backlight-script`** -- the original yad/bash backlight
-  script for the G510s, frozen as a standalone reference. Superseded
-  by the app's own Backlight tab.
-
-## Tags
-
-- `v1.0` -- G510s v1.0 (LCD stats, backlight, G-key macros), the
-  tagged/confirmed baseline on `main`.
-- `pre-canvas-checkpoint` -- snapshot right before the Backlight +
-  G-Keys canvas rearchitecture began, includes the v1.1 Custom Screens
-  (AIDA64-style sensor dashboard for L2-L5) work.
-- `g510-canvas-v1` / `g510-canvas-v2` / `g510-canvas-v3` -- checkpoints
-  through the canvas rearchitecture: the macro-assigned key indicator
-  and a full solo self-audit (v1), hover cursor feedback and
-  contextual hint text (v2), and a real fix for M1/M2/M3 clicks
-  reverting after ~500ms (v3).
+Branches still visible on GitHub beside `main` belong to pull requests that are
+merged or were closed. This repo has no release tags yet: names such as `v1.0`
+or `g510-canvas-v1` in older notes come from the repo before 2026-09-20, whose
+history was not carried over.
