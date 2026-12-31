@@ -28,9 +28,8 @@ sensors, images, text or a visualizer, and send the screen to the keyboard.*
   **Show on keyboard** to switch the real LCD to it straight away.
 - **An Airbus on the desk** — L4: two altimeters for the heat of processor and
   graphics card, figures that roll like the real thing, climb and descent
-  arrows, and a runway that comes nearer as fast as the PC works, its glide
-  lights filling up with the heat; L3: its clock, with the time running past a
-  pointer. Nothing to read in the lowest rows, which a low seat hides.
+  arrows, and between them load, time, RAM, VRAM and download speed; L3: its
+  clock, with the time running past a pointer. Nothing to read in the lowest rows, which a low seat hides.
 - **Pick a face in the app** — LCD Screens page: choose the key, choose the
   face, see it live, **Show on keyboard**.
 - **More faces behind every key** — press the same L key again: L2 a

@@ -83,6 +83,15 @@ int main(int argc, char **argv) {
     }
     for (int y = 0; y < 43; y++) for (int x = 4; x < 76; x++) if (!g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y)) { if (y < 8 && x > 55) told++; if (y > 36 && x < 40) hidden++; }
     CHECK(told > 5 && !hidden, "cockpit: the load stands in the top rows, none of it in the lowest");
+    /* between the altimeters stand numbers: the network figure follows its value, stays clear of its label, nothing below row 36 */
+    int moved = 0, under = 0, touch = 0; static const double nets[2] = {0, 1023999};
+    for (int i = 0; i < 2; i++) {
+        g_net_down_kbps = nets[i]; g15r_clearScreen(&low[i], G15_COLOR_WHITE); draw_face(&low[i], 4, 4);
+        for (int x = 57; x < 103; x++) for (int y = 37; y < 43; y++) under += g15r_getPixel(&low[i], x, y) != 0;
+        for (int y = 31; y < 37; y++) touch += g15r_getPixel(&low[i], 70, y) != 0;
+    }
+    for (int y = 31; y < 37; y++) for (int x = 57; x < 103; x++) moved += !g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y);
+    CHECK(moved > 5 && !under && !touch, "cockpit: the network figure is told in the middle, clear of its label and the hidden rows");
     struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
     g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);
     for (int x = 0; x < 160; x++) { for (int y = 0; y < 6; y++) scale += g15r_getPixel(&c, x, y) != 0; for (int y = 40; y < 43; y++) below += g15r_getPixel(&c, x, y) != 0; }
