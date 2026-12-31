@@ -1386,13 +1386,7 @@ def sensor_display_name(key):
     return key
 
 CUSTOM_SCREEN_KEYS = ["L2", "L3", "L4", "L5"]
-# L1 is the built-in clock screen (drawn by draw_clock_screen() in C,
-# not draw_custom_screen()) -- it has no ELEMENT lines of its own and
-# was never meant to be edited here. Included in the tab's screen
-# selector as a read-only preview only, per user request ("make a
-# preview panel for L1 too") -- kept separate from CUSTOM_SCREEN_KEYS
-# so load/save_custom_screens (which only know about real SCREEN
-# blocks) are untouched.
+# L1 has three built-in screens (L1_SCREENS) and no ELEMENT lines of its own: it can be looked at here, not edited.
 SCREEN_PREVIEW_KEYS = ["L1"] + CUSTOM_SCREEN_KEYS
 
 

@@ -62,12 +62,15 @@ the last is your own screen.
 
 | Key | | |
 | --- | --- | --- |
-| **L1** | <img src="docs/screenshots/lcd-l1-stats.png" alt="Stats: load, heat, graphics memory, memory" width="340"><br>Stats: load, heat, graphics memory, memory | <img src="docs/screenshots/lcd-l1-clock.png" alt="Clock" width="340"><br>Clock |
+| **L1** home | <img src="docs/screenshots/lcd-l1-home.png" alt="Home: time, heat, load and memory at a glance" width="340"><br>Home: time, heat, load and memory at a glance | <img src="docs/screenshots/lcd-l1-home-hot.png" alt="Something needs a look: it turns solid and says so" width="340"><br>Something needs a look: it turns solid and says so |
+|  | <img src="docs/screenshots/lcd-l1-stats.png" alt="Stats: load, heat, graphics memory, memory" width="340"><br>Stats: load, heat, graphics memory, memory | <img src="docs/screenshots/lcd-l1-clock.png" alt="Clock" width="340"><br>Clock |
 | **L2** sound | <img src="docs/screenshots/lcd-l2-mirrored-equalizer.png" alt="Mirrored equalizer" width="340"><br>Mirrored equalizer | <img src="docs/screenshots/lcd-l2-two-needles.png" alt="Two needles: bass and treble" width="340"><br>Two needles: bass and treble |
+|  | <img src="docs/screenshots/lcd-l2-three-needles.png" alt="Three needles: bass, voice, treble" width="340"><br>Three needles: bass, voice, treble | <img src="docs/screenshots/lcd-l2-tape-deck.png" alt="Tape deck: level bars that mark the loudest moment" width="340"><br>Tape deck: level bars that mark the loudest moment |
+|  | <img src="docs/screenshots/lcd-l2-loudspeakers.png" alt="Loudspeakers: the cones move with the sound" width="340"><br>Loudspeakers: the cones move with the sound | <img src="docs/screenshots/lcd-l2-falling-peaks.png" alt="Falling peaks" width="340"><br>Falling peaks |
 | **L3** time | <img src="docs/screenshots/lcd-l3-big-clock.png" alt="Big clock" width="340"><br>Big clock | <img src="docs/screenshots/lcd-l3-watch.png" alt="Watch" width="340"><br>Watch |
 |  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer |  |
-| **L4** the PC | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and download speed" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and download speed | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
-|  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-network-graph.png" alt="Network graph: down and up" width="340"><br>Network graph: down and up |
+| **L4** the PC | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
+|  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-gpu-graph.png" alt="GPU graph: the last 2.5 minutes" width="340"><br>GPU graph: the last 2.5 minutes |
 | **L5** music | <img src="docs/screenshots/lcd-l5-song.png" alt="Song in large" width="340"><br>Song in large | <img src="docs/screenshots/lcd-l5-cassette.png" alt="Cassette: the tape follows the song" width="340"><br>Cassette: the tape follows the song |
 
 ## Install

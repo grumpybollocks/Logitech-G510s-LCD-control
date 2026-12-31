@@ -6,13 +6,10 @@ for the L2-L5 buttons on the keyboard, or pick a ready-made face. Here's the who
 ## The basics
 
 1. **Pick a screen** — click L1, L2, L3, L4, or L5 at the top.
-   - **L1 is a live preview, not editable.** It's the built-in clock —
-     pressing the physical L1 button on the keyboard cycles it between
-     the clock and the CPU/RAM/VRAM/TEMP stats screen, same as it
-     always has. This page just mirrors whichever of those two is
-     currently showing so you can see it without reaching for the
-     keyboard; the Add/Import controls are disabled here (hover them
-     for a tooltip explaining why) since there's nothing to edit.
+   - **L1 is the main key, not editable.** From any screen it goes to the
+     home screen; pressed again it shows the stats, then the clock. Pick
+     one of the three in the list to look at it here or to show it on the
+     keyboard; the Add/Import controls are off for L1.
    - **L2-L5 are yours.** Add whatever you want to these. An empty
      screen just shows blank — nothing to clear out first.
 

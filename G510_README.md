@@ -216,7 +216,7 @@ Built and self-verified (compiled `-Wall -Wextra` clean, regression suite green,
 
 Real, standard Linux keycodes — no HID remapping was needed, unlike the media keys (see MEDIA KEYS FIX above for that story). Confirmed by testing each button individually:
 
-- L1 = 696 (`KEY_KBD_LCD_MENU1`) — cycles: stats -> clock -> stats... (if currently on L2-L5, L1 returns to stats)
+- L1 = 696 (`KEY_KBD_LCD_MENU1`) — the main key: goes to the home screen from anywhere, pressed again: stats, clock, home (`L1_SCREENS` in `faces_state.h`). `g510_lcd_buttons --press N` does the same without a finger
 - L2 = 697 (`KEY_KBD_LCD_MENU2`) — shows the L2 screen; pressed again, its next face, and after the last one your own screen
 - L3 = 698, L4 = 699, L5 = 700 — same pattern
 
