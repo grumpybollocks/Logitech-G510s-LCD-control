@@ -41,8 +41,8 @@ static void status_tests(void) {
           && !strcmp(s.done_name, "RENDER") && !strcmp(s.next_name, "NIGHT BACKUP"), "status file read, names cut at 12 and upper case (%s)", s.waiting_name);
     CHECK(dog_mood(&s, 1000) == DOG_BARKS, "waiting goes before done and working");
     s.waiting = 0; CHECK(dog_mood(&s, 1000) == DOG_DONE, "then a job just done");
-    CHECK(dog_mood(&s, 1020) == DOG_WORKS, "30 s after done: working");
-    s.working = 0; CHECK(dog_mood(&s, 1020) == DOG_SLEEPS, "then all quiet");
+    CHECK(dog_mood(&s, 1109) == DOG_DONE && dog_mood(&s, 1110) == DOG_WORKS, "two minutes after done: working");
+    s.working = 0; CHECK(dog_mood(&s, 1110) == DOG_SLEEPS, "then all quiet");
     s = status("chats_waiting=1\n", 121);
     CHECK(!s.ok && !s.waiting, "older than 120 s: as if missing");
     char big[600] = "waiting_name=";

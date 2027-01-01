@@ -124,7 +124,7 @@ characters, every key optional.
 | `chats_working` | how many chats (or jobs) are working |
 | `chats_waiting` | how many wait for you: above 0 the dog barks |
 | `waiting_name` | which one waits (12 characters are shown) |
-| `done_name`, `done_at` | what has just finished, and when (seconds since 1970); the dog hops for 30 seconds |
+| `done_name`, `done_at` | what has just finished, and when (seconds since 1970); the dog hops for two minutes |
 | `next_name`, `next_at` | the next event and when it starts, for the snail |
 
 ```sh
