@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static const int FACE_COUNT[4] = {7, 4, 5, 3};   /* your own screen included */
+static const int FACE_COUNT[4] = {7, 5, 8, 3};   /* your own screen included */
 
 /* L1 is the main key: from anywhere it goes home, pressed again it shows the next of these screens (numbers of the screen-state file) */
 #define HOME_SCREEN 6

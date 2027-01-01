@@ -3,6 +3,7 @@
 #define main lcd_main
 #include "../src/g510_lcd_stats.c"
 #undef main
+#include <utime.h>
 #ifndef TEST_SCRATCH
 #error "build with -DTEST_SCRATCH=\"/some/dir\" (tests/run-tests.sh does)"
 #endif
@@ -23,10 +24,40 @@ static void state(const char *text, int a, int b, int c, int d) {
     CHECK(v[0] == a && v[1] == b && v[2] == c && v[3] == d, "faces file \"%s\" -> %d %d %d %d", text, v[0], v[1], v[2], v[3]);
 }
 
+static status_t status(const char *text, int age) {
+    char p[300]; snprintf(p, sizeof(p), "%s/g510-lcd/status", TEST_SCRATCH);
+    FILE *f = fopen(p, "w");
+    if (f) { fputs(text, f); fclose(f); }
+    struct utimbuf u = {time(NULL) - age, time(NULL) - age}; utime(p, &u);
+    status_t s; status_read(&s); return s;
+}
+static void status_tests(void) {
+    char dir[300]; snprintf(dir, sizeof(dir), "%s/g510-lcd", TEST_SCRATCH); mkdir_p(dir);
+    strcat(dir, "/status"); unlink(dir);
+    status_t s; status_read(&s);
+    CHECK(!s.ok && dog_mood(&s, 1000) == DOG_NO_DATA, "no status file: no data");
+    s = status("chats_working=2\nchats_waiting=1\nwaiting_name=a/long example chat\ndone_name=render\ndone_at=990\nnext_name=night backup\nnext_at=5000\nnew_key=1\n", 0);
+    CHECK(s.ok && s.working == 2 && s.waiting == 1 && s.done_at == 990 && s.next_at == 5000 && !strcmp(s.waiting_name, "A/LONG EXAMP")
+          && !strcmp(s.done_name, "RENDER") && !strcmp(s.next_name, "NIGHT BACKUP"), "status file read, names cut at 12 and upper case (%s)", s.waiting_name);
+    CHECK(dog_mood(&s, 1000) == DOG_BARKS, "waiting goes before done and working");
+    s.waiting = 0; CHECK(dog_mood(&s, 1000) == DOG_DONE, "then a job just done");
+    CHECK(dog_mood(&s, 1020) == DOG_WORKS, "30 s after done: working");
+    s.working = 0; CHECK(dog_mood(&s, 1020) == DOG_SLEEPS, "then all quiet");
+    s = status("chats_waiting=1\n", 121);
+    CHECK(!s.ok && !s.waiting, "older than 120 s: as if missing");
+    char big[600] = "waiting_name=";
+    memset(big + 13, 'x', 500); strcpy(big + 513, "\nchats_working=3\n");
+    s = status(big, 0);
+    CHECK(s.ok && !s.waiting_name[0] && s.working == 3, "a line of 500 characters is ignored whole, the next one counts");
+    s = status("chats_waiting=many\nchats_working=2x\nnext_at=99999999999999999999\ndone_at=-5\n=\nnext_name\n", 0);
+    CHECK(s.ok && !s.waiting && !s.working && !s.next_at && !s.done_at && !s.next_name[0], "values that are not numbers are not taken");
+}
+
 int main(int argc, char **argv) {
     char dir[256];
     setenv("HOME", TEST_SCRATCH, 1); setenv("XDG_RUNTIME_DIR", TEST_SCRATCH, 1);
     snprintf(dir, sizeof(dir), "%s/.local/share/g510-lcd", TEST_SCRATCH); mkdir_p(dir);
+    status_tests();
     unlink(faces_path());
     int v[4]; faces_read(v);
     CHECK(!v[0] && !v[1] && !v[2] && !v[3], "no faces file: your own screens");
@@ -34,7 +65,7 @@ int main(int argc, char **argv) {
 
     static const char *songs[][3] = {{"Midnight City", "M83", "1:40/4:04"}, {"", "", ""}, {"A live stream with quite a long name that needs two lines", "Somebody", "LIVE"},
                                      {"Oneverylongwordwithoutanyspaceinsideitthatisfarwiderthanthescr", "x", "9999:59/9999:59"}};
-    static unsigned char seen[16][G15_BUFFER_LEN];
+    static unsigned char seen[32][G15_BUFFER_LEN];
     int n = 0, ok = 1, alike = 0;
     g15canvas c G15_CANVAS_AUTO = {0};
     g15r_initCanvas(&c);
@@ -59,7 +90,7 @@ int main(int argc, char **argv) {
             }
     }
     CHECK(ok, "every face draws something with ordinary, missing and absurd data");
-    CHECK(n == 15 && !alike, "%d faces, no two alike", n);
+    CHECK(n == 19 && !alike, "%d faces, no two alike", n);
     g_cpu_pct = 11; face_history_tick(1); g_cpu_pct = 77; face_history_tick(2);
     CHECK(g_hist_cpu[FACE_HIST - 1] == 77 && g_hist_cpu[FACE_HIST - 2] == 77 && g_hist_cpu[FACE_HIST - 3] == 11, "2 s between two calls = 2 columns");
     face_history_tick(1000000); CHECK(g_hist_cpu[0] == 77, "after a long sleep of the PC: full width, no endless loop");
@@ -108,8 +139,8 @@ int main(int argc, char **argv) {
     /* nothing that must be read stands in the rows a low seat hides (below row 36); the cassette's frame may */
     {
         snprintf(g_media_title, sizeof(g_media_title), "Midnight City"); snprintf(g_media_artist, sizeof(g_media_artist), "M83"); snprintf(g_media_elapsed, sizeof(g_media_elapsed), "1:40/4:04");
-        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {5, 1, 0}, {5, 2, 70}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
-        for (int n = 0; n < 7; n++) {
+        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {5, 1, 0}, {5, 2, 70}, {3, 4, 0}, {4, 5, 0}, {4, 6, 0}, {4, 7, 0}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
+        for (int n = 0; n < 11; n++) {
             int low_ink = 0;
             g15r_clearScreen(&c, G15_COLOR_WHITE);
             if (seen_low[n][0]) draw_face(&c, seen_low[n][0], seen_low[n][1]); else draw_stats_screen(&c);
