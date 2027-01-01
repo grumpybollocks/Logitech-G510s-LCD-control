@@ -30,8 +30,8 @@ live, **Show on keyboard**.*
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
-- **Fifteen ready-made faces** — clocks, needles, graphs, a cassette and an
-  Airbus cockpit behind L2–L5: press the same key again for the next one, or
+- **Nineteen ready-made faces** — clocks, needles, graphs, a cassette, an
+  Airbus cockpit and four small animals behind L2–L5: press the same key again for the next one, or
   pick it in the app. Each key remembers its face.
   [See them all](#every-screen-in-pictures).
 - **A little Winamp on your keyboard** — equalizer bars for whatever's
@@ -68,8 +68,8 @@ of the same key moves along the row below, then starts again.
 | --- | --- |
 | **L1** | home → stats → clock. From any other key, L1 goes straight home. |
 | **L2** | mirrored equalizer → two needles → three needles → tape deck → loudspeakers → falling peaks → your own screen |
-| **L3** | big clock → watch → Airbus clock → your own screen |
-| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → your own screen |
+| **L3** | big clock → watch → Airbus clock → snail → your own screen |
+| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → cat → hamster → guard dog → your own screen |
 | **L5** | song in large → cassette → your own screen |
 
 | Screen | What it shows |
@@ -85,9 +85,13 @@ of the same key moves along the row below, then starts again.
 | Big clock | Large time, date and weekday, a seconds bar. |
 | Watch | A round watch with hands. |
 | Airbus clock | The time in large figures, running past a pointer on a tape. |
+| Snail | Crawls to a flag and gets there when your next event starts; its name, time and what is left. The last six hours are the way. |
 | Heat dials | CPU and GPU temperature on two needle instruments. |
 | CPU / GPU graph | Load over the last 2.5 minutes, with load and temperature now. |
 | Airbus cockpit | Altimeters for CPU and GPU temperature, with load bars and arrows for rising or falling; between them both loads, time, RAM, VRAM and system drive. |
+| Cat | Sleeps, sits, walks or runs with the processor's load. |
+| Hamster | Its wheel turns with the graphics card's load; the 16 seeds are the card's memory, the eaten ones are in use. |
+| Guard dog | Barks when a chat waits for you, hops when a job is done, sits while chats work, else sleeps. |
 | Song in large | Title, artist and how far the song is. |
 | Cassette | Title and artist; the tape moves from reel to reel with the song. |
 | Your own screen | What you built on the app's **LCD Screens** page. |
@@ -102,10 +106,35 @@ of the same key moves along the row below, then starts again.
 |  | <img src="docs/screenshots/lcd-l2-three-needles.png" alt="Three needles: bass, voice, treble" width="340"><br>Three needles: bass, voice, treble | <img src="docs/screenshots/lcd-l2-tape-deck.png" alt="Tape deck: level bars that mark the loudest moment" width="340"><br>Tape deck: level bars that mark the loudest moment |
 |  | <img src="docs/screenshots/lcd-l2-loudspeakers.png" alt="Loudspeakers: the cones move with the sound" width="340"><br>Loudspeakers: the cones move with the sound | <img src="docs/screenshots/lcd-l2-falling-peaks.png" alt="Falling peaks" width="340"><br>Falling peaks |
 | **L3** time | <img src="docs/screenshots/lcd-l3-big-clock.png" alt="Big clock" width="340"><br>Big clock | <img src="docs/screenshots/lcd-l3-watch.png" alt="Watch" width="340"><br>Watch |
-|  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer |  |
+|  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer | <img src="docs/screenshots/lcd-l3-snail.png" alt="Snail: on its way to the next event" width="340"><br>Snail: on its way to the next event |
 | **L4** the PC | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
 |  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-gpu-graph.png" alt="GPU graph: the last 2.5 minutes" width="340"><br>GPU graph: the last 2.5 minutes |
+|  | <img src="docs/screenshots/lcd-l4-cat.png" alt="Cat: how hard the processor works" width="340"><br>Cat: how hard the processor works | <img src="docs/screenshots/lcd-l4-hamster.png" alt="Hamster: the graphics card and its memory" width="340"><br>Hamster: the graphics card and its memory |
+|  | <img src="docs/screenshots/lcd-l4-dog.png" alt="Guard dog: a chat waits for you" width="340"><br>Guard dog: a chat waits for you |  |
 | **L5** music | <img src="docs/screenshots/lcd-l5-song.png" alt="Song in large" width="340"><br>Song in large | <img src="docs/screenshots/lcd-l5-cassette.png" alt="Cassette: the tape follows the song" width="340"><br>Cassette: the tape follows the song |
+
+### Feed the dog and the snail
+
+These two show what they are told in `$XDG_RUNTIME_DIR/g510-lcd/status`. Any
+program may write that file: plain `key=value` lines, each at most 64
+characters, every key optional.
+
+| Key | Meaning |
+| --- | --- |
+| `chats_working` | how many chats (or jobs) are working |
+| `chats_waiting` | how many wait for you: above 0 the dog barks |
+| `waiting_name` | which one waits (12 characters are shown) |
+| `done_name`, `done_at` | what has just finished, and when (seconds since 1970); the dog hops for 30 seconds |
+| `next_name`, `next_at` | the next event and when it starts, for the snail |
+
+```sh
+d="$XDG_RUNTIME_DIR/g510-lcd"; mkdir -p "$d"
+printf 'chats_waiting=1\nwaiting_name=my chat\nnext_name=backup\nnext_at=%s\n' "$(date -d 'tomorrow 03:00' +%s)" > "$d/status.new"
+mv "$d/status.new" "$d/status"
+```
+
+A file older than two minutes counts as missing, so write it again at least that
+often.
 
 ## Install
 

@@ -53,6 +53,13 @@ import re  # noqa: E402
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 counts = [int(x) for x in re.search(r"FACE_COUNT\[4\] = \{([^}]*)\}", open(os.path.join(root, "faces_state.h")).read())[1].split(",")]
 check([len(g.FACE_NAMES[f"L{n}"]) + 1 for n in range(2, 6)] == counts, f"the app knows every face the keyboard has ({counts})")
+# a saved choice is a number: the names known before must stay where they were, new ones only behind them
+OLD = {"L1": ["Home", "Stats", "Clock"],
+       "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks"],
+       "L3": ["Big clock", "Watch", "Airbus clock"],
+       "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit"],
+       "L5": ["Song in large", "Cassette"]}
+check(all(g.FACE_NAMES[k][:len(v)] == v for k, v in OLD.items()), "every old face number still means the old face")
 head = open(os.path.join(root, "faces_state.h")).read()
 l1 = [int(x) for x in re.search(r"L1_SCREENS\[3\] = \{([^}]*)\}", head)[1].replace("HOME_SCREEN", re.search(r"HOME_SCREEN (\d+)", head)[1]).split(",")]
 check(g.L1_SCREENS == l1 and len(g.FACE_NAMES["L1"]) == len(l1), f"and every screen of L1 in the order of the key ({l1})")

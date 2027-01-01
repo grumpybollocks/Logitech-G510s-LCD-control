@@ -430,6 +430,259 @@ static void draw_home(g15canvas *c) {
     draw_home_with(c, localtime(&now), g, get_disk_percent("/"));
 }
 
+/* ---- animals: L4 cat, hamster, guard dog; L3 snail ----
+   Shapes are filled by the middle of each dot; on = 0 cuts a black part out of a figure. */
+static void ellipse(g15canvas *c, double cx, double cy, double a, double b, double turn, int on) {
+    double r = a > b ? a : b, co = cos(turn), si = sin(turn);
+    for (int y = (int)floor(cy - r); y <= cy + r; y++) for (int x = (int)floor(cx - r); x <= cx + r; x++) {
+        double dx = x + 0.5 - cx, dy = y + 0.5 - cy, u = (dx * co + dy * si) / a, v = (dy * co - dx * si) / b;
+        if (u * u + v * v <= 1) px(c, x, y, on);
+    }
+}
+static void stroke(g15canvas *c, double x0, double y0, double x1, double y1, double w, int on) {   /* a line w thick, round ends */
+    double dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy, h = w / 2;
+    for (int y = (int)floor((y0 < y1 ? y0 : y1) - h); y <= (y0 > y1 ? y0 : y1) + h; y++)
+        for (int x = (int)floor((x0 < x1 ? x0 : x1) - h); x <= (x0 > x1 ? x0 : x1) + h; x++) {
+            double k = len > 0 ? ((x + 0.5 - x0) * dx + (y + 0.5 - y0) * dy) / len : 0;
+            k = k < 0 ? 0 : k > 1 ? 1 : k;
+            if (hypot(x + 0.5 - x0 - k * dx, y + 0.5 - y0 - k * dy) <= h) px(c, x, y, on);
+        }
+}
+#define LINE(c, on, ...) do { const double p_[] = {__VA_ARGS__}; \
+    for (int i_ = 0; i_ + 3 < (int)(sizeof(p_) / sizeof(*p_)); i_ += 2) stroke(c, p_[i_], p_[i_ + 1], p_[i_ + 2], p_[i_ + 3], 1.6, on); } while (0)
+static void polygon(g15canvas *c, const double *p, int n) {     /* n corners, x y */
+    for (int y = 0; y < G15_LCD_HEIGHT; y++) for (int x = 0; x < G15_LCD_WIDTH; x++) {
+        int in = 0;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+            if ((p[2 * i + 1] > y + 0.5) != (p[2 * j + 1] > y + 0.5) &&
+                x + 0.5 < p[2 * i] + (y + 0.5 - p[2 * i + 1]) * (p[2 * j] - p[2 * i]) / (p[2 * j + 1] - p[2 * i + 1])) in = !in;
+        if (in) px(c, x, y, 1);
+    }
+}
+#define POLY(c, ...) do { const double p_[] = {__VA_ARGS__}; polygon(c, p_, (int)(sizeof(p_) / sizeof(*p_)) / 2); } while (0)
+static void rounded(g15canvas *c, double x, double y, double w, double h, double r) {
+    for (int j = (int)floor(y); j < y + h; j++) for (int i = (int)floor(x); i < x + w; i++) {
+        double u = i + 0.5, v = j + 0.5, du = u - fmax(x + r, fmin(u, x + w - r)), dv = v - fmax(y + r, fmin(v, y + h - r));
+        if (u >= x && u <= x + w && v >= y && v <= y + h && hypot(du, dv) <= r + 0.01) px(c, i, j, 1);
+    }
+}
+static void zz(g15canvas *c, int x, int y, double t) {
+    double z = fmod(t, 2);
+    words(c, "z", G15_TEXT_MED, (int)lround(x + z * 3), (int)lround(y - z * 4) - 3, 0);
+    words(c, "z", G15_TEXT_MED, (int)lround(x + 7 + z * 3), (int)lround(y - 7 - z * 3) - 3, 0);
+}
+/* the moving part's own clock: runs v a second */
+typedef struct { double at, last; } phase_t;
+static double step(phase_t *p, double t, double v) {
+    double dt = t - p->last;
+    p->at += (dt < 0 ? 0 : dt > 0.2 ? 0.2 : dt) * v; p->last = t;
+    return p->at;
+}
+static void ground(g15canvas *c, double r) {
+    for (int i = 0; i < 14; i++) block(c, (int)lround(fmod(fmod(i * 23 - r, 184) + 184, 184)) - 12, 36, i % 3 ? 4 : 9, 1);
+}
+/* a percent in tall figures at the right edge, its top at y; below 0: "--" */
+static void percent(g15canvas *c, double v, int y) {
+    if (v < 0) { words(c, "--", G15_TEXT_LARGE, 158, y + 2, 2); return; }
+    int n = v > 100 ? 100 : (int)lround(v), x = 150;
+    words(c, "%", G15_TEXT_LARGE, 158, y + 4, 2);
+    do { x -= 9; big_digit(c, n % 10, x, y, 7, 12, 2); n /= 10; } while (n);
+}
+
+static void cat_head(g15canvas *c, double x, double y) {
+    ellipse(c, x, y, 5, 5, 0, 1);
+    POLY(c, x - 5, y - 1, x - 4, y - 9, x, y - 4, x + 4, y - 9, x + 4.5, y);
+}
+static void face_cat(g15canvas *c, double load) {           /* load 0..100, below 0 unknown */
+    static phase_t p;
+    double v = load < 0 ? 0 : load > 100 ? 1 : load / 100, t = clock_s(), run = step(&p, t, v < 0.15 ? 0 : 3 + v * 19), x = 46;
+    if (v < 0.06) {
+        ellipse(c, x, 30, 13, 6, 0, 1); cat_head(c, x + 11, 30); ellipse(c, x + 13, 31, 1.6, 0.7, 0, 0);
+        LINE(c, 1, x - 12, 32, x - 19, 35, x - 4, 35); zz(c, (int)x + 21, 20, t);
+    } else if (v < 0.15) {
+        ellipse(c, x, 28, 7, 7.5, 0, 1); rounded(c, x + 1, 17, 7, 18, 3); cat_head(c, x + 6, 14);
+        ellipse(c, x + 8, 13, 0.9, 0.9, 0, fmod(t, 3) < 0.15);
+        LINE(c, 1, x - 5, 33, x - 13, 34, x - 17, 30 + sin(t * 2) * 2.5);
+    } else {
+        double y = 22 - fabs(sin(run)) * 2 * v;
+        ellipse(c, x, y, 13, 4.6, -0.06, 1); cat_head(c, x + 15, y - 5); ellipse(c, x + 17, y - 6, 0.9, 0.9, 0, 0);
+        LINE(c, 1, x - 11, y - 1, x - 18, y - 5 - sin(run) * 3, x - 22, y - 10 + sin(run) * 3);
+        static const double leg[4][2] = {{-9, 0}, {-6, 0.7}, {8, M_PI}, {11, M_PI + 0.7}};
+        for (int i = 0; i < 4; i++) {
+            double d = leg[i][0], q = leg[i][1], a = sin(run + q) * (0.5 + v * 0.7);
+            LINE(c, 1, x + d, y + 2, x + d + sin(a) * 6, y + 7, x + d + sin(a) * 11 - (cos(run + q) > 0 ? 3 * v : 0), y + 12 - fmax(0, cos(run + q)) * 3);
+        }
+        if (v > 0.8) for (int i = 0; i < 3; i++) block(c, 6 + i * 3 - (int)fmod(run * 3 + i * 7, 9), 14 + i * 6, 9, 1);
+    }
+    ground(c, run * 3.2);
+    words(c, v < 0.06 ? "ASLEEP" : v < 0.15 ? "AWAKE" : v < 0.45 ? "WALKS" : v < 0.8 ? "RUNS" : "FLAT OUT", G15_TEXT_MED, 158, 4, 2);
+    percent(c, load, 16);
+}
+
+static void face_hamster(g15canvas *c, double load, double used) {     /* used: share of the card's memory, 0..1 */
+    static phase_t p;
+    double v = load < 0 ? 0 : load > 100 ? 1 : load / 100, t = clock_s(), r = step(&p, t, v < 0.06 ? 0 : 2 + v * 15);
+    const double x = 24, y = 18;
+    int eaten = (int)lround((used < 0 ? 0 : used > 1 ? 1 : used) * 16);
+    for (double a = 0; a < 2 * M_PI; a += 0.02) for (double q = 15.6; q <= 17.2; q += 0.5) px(c, (int)floor(x + cos(a) * q), (int)floor(y + sin(a) * q), 1);
+    for (int i = 0; i < 12; i++) { double a = i * M_PI / 6 - r * 0.45; LINE(c, 1, x + cos(a) * 14.6, y + sin(a) * 14.6, x + cos(a) * 16, y + sin(a) * 16); }
+    LINE(c, 1, x - 5, 36, x - 13, 29); LINE(c, 1, x + 5, 36, x + 13, 29);
+    double hx = 62, hy = 30, fat = 1, b = 0;
+    if (v < 0.06) ellipse(c, 55, 30, 9, 5.5, 0, 1);
+    else {
+        b = fabs(sin(r * 1.3)) * 1.6 * v; hx = x + 7; hy = 23 - b; fat = eaten / 9.0;
+        ellipse(c, x - 1, 26 - b, 8, 5, -0.1, 1);
+    }
+    ellipse(c, hx, hy, 5.5, 5, 0, 1); ellipse(c, hx - 2, hy - 5, 2, 2, 0, 1); ellipse(c, hx + 3, hy + 2, 2 + fat, 2 + fat * 0.7, 0, 1);
+    ellipse(c, hx + 2, hy - 1.5, 0.9, 0.9, 0, 0);
+    if (v < 0.06) { ellipse(c, 64, 29, 1.8, 0.8, 0, 0); zz(c, 70, 22, t); }
+    else {
+        ellipse(c, x - 9, 27 - b, 1.5, 1.5, 0, 1);
+        static const double leg[4][2] = {{-5, 0}, {-2, M_PI}, {3, M_PI}, {6, 0}};
+        for (int i = 0; i < 4; i++) { double d = leg[i][0], a = sin(r * 1.3 + leg[i][1]); LINE(c, 1, x + d, 29 - b, x + d + a * 4.5, 32.5 - fabs(a) * 0.6); }
+    }
+    for (int i = 0; i < 16; i++) {
+        int sx = 80 + i % 8 * 10, sy = 29 + (i >> 3) * 5;
+        if (i >= eaten) ellipse(c, sx, sy, 2.5, 1.7, -0.6, 1); else px(c, sx, sy, 1);
+    }
+    words(c, v < 0.06 ? "ASLEEP" : "GRAPHICS", G15_TEXT_MED, 158, 4, 2);
+    percent(c, load, 13);
+}
+
+/* ---- the status file: $XDG_RUNTIME_DIR/g510-lcd/status, key=value lines. Any program may write it, so nothing in it is trusted. ---- */
+typedef struct { int ok; long working, waiting, done_at, next_at; char waiting_name[13], done_name[13], next_name[13]; } status_t;
+
+static void status_line(status_t *s, char *line) {
+    char *v = strchr(line, '=');
+    if (!v) return;
+    *v++ = 0;
+    struct { const char *key; long *to; } num[] = {{"chats_working", &s->working}, {"chats_waiting", &s->waiting}, {"done_at", &s->done_at}, {"next_at", &s->next_at}};
+    struct { const char *key; char *to; } txt[] = {{"waiting_name", s->waiting_name}, {"done_name", s->done_name}, {"next_name", s->next_name}};
+    for (int i = 0; i < 4; i++) if (!strcmp(line, num[i].key)) {
+        char *end;
+        long n = strtol(v, &end, 10);
+        if (end != v && !*end && n >= 0 && n <= 99999999999L) *num[i].to = n;
+    }
+    for (int i = 0; i < 3; i++) if (!strcmp(line, txt[i].key)) {
+        int k = 0;
+        for (; k < 12 && v[k]; k++) txt[i].to[k] = v[k] < 32 || v[k] > 126 ? '?' : toupper((unsigned char)v[k]);
+        txt[i].to[k] = 0;
+    }
+}
+
+/* missing, not a plain file or older than 120 s: nothing known */
+static void status_read(status_t *s) {
+    memset(s, 0, sizeof(*s));
+    const char *run = getenv("XDG_RUNTIME_DIR");
+    char path[256], line[65];
+    struct stat st;
+    if (!run || snprintf(path, sizeof(path), "%s/g510-lcd/status", run) >= (int)sizeof(path)) return;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || difftime(time(NULL), st.st_mtime) > 120) return;
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    s->ok = 1;
+    size_t n = 0;
+    for (int seen = 0; seen < 4096; seen++) {       /* shortcut: only the first 4 KB count, far more than seven keys need */
+        int ch = getc(f);
+        if (ch != '\n' && ch != EOF) { if (n < 64) line[n] = ch; n++; continue; }
+        if (n <= 64) { line[n] = 0; status_line(s, line); }
+        n = 0;
+        if (ch == EOF) break;
+    }
+    fclose(f);
+}
+
+static const status_t *status_now(void) {      /* read at most once a second */
+    static status_t s;
+    static time_t at;
+    if (time(NULL) != at) { at = time(NULL); status_read(&s); }
+    return &s;
+}
+
+enum { DOG_NO_DATA, DOG_BARKS, DOG_DONE, DOG_WORKS, DOG_SLEEPS };
+static int dog_mood(const status_t *s, long now) {
+    return !s->ok ? DOG_NO_DATA : s->waiting > 0 ? DOG_BARKS : s->done_at && now - s->done_at < 30 ? DOG_DONE : s->working > 0 ? DOG_WORKS : DOG_SLEEPS;
+}
+
+static void dog_head(g15canvas *c, double x, double y, int jaw, int eye) {
+    rounded(c, x, y, 13, 10, 4); rounded(c, x + 9, y + (jaw ? 2 : 4), 11, jaw ? 3 : 5, 2);
+    if (jaw) rounded(c, x + 8, y + 8, 9, 2.6, 1);
+    rounded(c, x + 18, y + (jaw ? 2 : 4), 2, 2, 0);
+    if (eye) ellipse(c, x + 9, y + 3, 0.9, 0.9, 0, 0);
+    ellipse(c, x + 2, y + 5, 3.4, 6, 0.15, 0); ellipse(c, x + 1.6, y + 5, 2.4, 5, 0.15, 1);     /* the ear, with a black edge */
+}
+static void face_dog(g15canvas *c, const status_t *s) {
+    int mood = dog_mood(s, (long)time(NULL));
+    double t = clock_s();
+    int open = mood == DOG_BARKS && fmod(t, 0.7) < 0.35;
+    double hop = mood == DOG_DONE ? fabs(sin(t * 7)) * 4 : 0;
+    if (mood == DOG_NO_DATA || mood == DOG_SLEEPS) {
+        ellipse(c, 32, 31, 15, 5.2, 0, 1); dog_head(c, 43, 26, 0, 0);
+        stroke(c, 51, 29, 54, 29, 1.6, 0); LINE(c, 1, 18, 32, 11, 34, 20, 35.5); zz(c, 66, 20, t);
+    } else if (mood == DOG_WORKS) {
+        ellipse(c, 26, 29, 8, 7, 0, 1);
+        POLY(c, 20, 26, 34, 14, 43, 18, 42, 36, 37, 36, 35, 28, 28, 35);
+        dog_head(c, 33, 7 + sin(t * 1.4) * 0.8, 0, 1); LINE(c, 1, 19, 33, 12, 34, 8, 31 + sin(t * 5) * 3);
+    } else {
+        double y = 18 - hop;
+        rounded(c, 20, y, 26, 9, 4);
+        POLY(c, 38, y + 6, 42, y - 5, 50, y - 3, 46, y + 8);
+        dog_head(c, 41, y - 11 + (open ? -1 : 0), open, 1);
+        static const double leg[4][2] = {{23, -1}, {27, 1}, {40, -1}, {44, 1}};
+        for (int i = 0; i < 4; i++) { double x = leg[i][0], d = leg[i][1]; LINE(c, 1, x, y + 7, x + (hop ? d * 3 : 0), y + 12, x + (hop ? d * 5 : 0), y + 17.5); }
+        double w = sin(t * (mood == DOG_DONE ? 22 : 9)) * (mood == DOG_DONE ? 5 : 2);
+        LINE(c, 1, 21, y + 2, 14, y - 4 + w * 0.3, 11 + w, y - 9);
+        if (open) for (int d = -5; d <= 5; d += 5) LINE(c, 1, 65, 10 + d * 0.5, 69 + (d ? 0 : 2), 10 + d);
+        if (mood == DOG_DONE) { rounded(c, 58, y - 7, 4, 11, 1); for (int i = 0; i < 2; i++) for (int k = 59; k < 61; k++) px(c, k, (int)lround(y) - 4 + i * 3, 0); }
+    }
+    block(c, 2, 36, 68, 1);
+    char n[40];
+    snprintf(n, sizeof(n), "%ld CHAT%s", s->working > 999 ? 999 : s->working, s->working == 1 ? "" : "S");
+    const char *say = mood == DOG_NO_DATA ? "NO DATA" : mood == DOG_SLEEPS ? "ALL QUIET" : mood == DOG_BARKS ? "COME HERE!" : mood == DOG_DONE ? "JOB DONE" : n;
+    const char *more = mood == DOG_BARKS ? s->waiting_name : mood == DOG_DONE ? s->done_name : mood == DOG_WORKS ? "AT WORK" : "";
+    words(c, say, G15_TEXT_MED, mood == DOG_BARKS ? 118 : 158, 4, mood == DOG_BARKS ? 1 : 2);
+    if (mood == DOG_BARKS && fmod(t, 0.7) < 0.45) solid(c, 78, 1, 81, 13);
+    words(c, more, G15_TEXT_MED, 158, 19, 2);
+}
+
+static void face_snail(g15canvas *c, const status_t *s) {
+    long now = (long)time(NULL), ahead = s->next_at - now;
+    int set = s->next_at > 0 && ahead > -120, there = set && ahead <= 0;
+    long left = !set || there ? 0 : (ahead + 59) / 60;          /* minutes, a begun one counts */
+    double way = !set ? 0 : 1 - (left > 360 ? 360 : left) / 360.0, t = clock_s(), w = there ? 0 : sin(t * 4), x = floor(12 + way * 74) - 2;
+    ellipse(c, x - 1, 26, 8, 8, 0, 1);
+    for (double a = 0.3; a < 12; a += 0.3)                       /* the shell's spiral */
+        stroke(c, x - 1 + cos(a + 0.3) * (a - 0.3) * 0.56, 26 + sin(a + 0.3) * (a - 0.3) * 0.56, x - 1 + cos(a + 0.6) * a * 0.56, 26 + sin(a + 0.6) * a * 0.56, 1.2, 0);
+    POLY(c, x - 13 - w, 36, x - 6, 33.5, x + 1, 32.5, x + 6, 33, x + 8, 25, x + 11, 23.5, x + 14, 26, x + 12 + w * 0.6, 36);
+    LINE(c, 1, x + 10, 25, x + 9 + w * 0.4, 18); LINE(c, 1, x + 13, 25, x + 15 + w * 0.4, 19);
+    ellipse(c, x + 9 + w * 0.4, 18, 1.2, 1.2, 0, 1); ellipse(c, x + 15 + w * 0.4, 19, 1.2, 1.2, 0, 1);
+    for (int i = 3; i < x - 14; i += 5) block(c, i, 36, 2, 1);
+    block(c, (int)x + 16, 36, 103 - (int)x - 16, 1);
+    block(c, 103, 15, 2, 22);                                    /* the flag */
+    int f = (int)lround(sin(t * (there ? 10 : 3)) * 1.5);
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) if ((i + j) % 2 == 0) block(c, 105 + i * 3, 15 + j * 3 + (i > 1 ? f : 0), 3, 3);
+    if (!set) { words(c, "NOTHING SET", G15_TEXT_MED, 158, 2, 2); return; }
+    char v[16];
+    time_t at = s->next_at;
+    struct tm tm;
+    words(c, s->next_name, G15_TEXT_MED, 1, 2, 0);
+    if (localtime_r(&at, &tm)) { strftime(v, sizeof(v), "%H:%M", &tm); words(c, v, G15_TEXT_MED, 158, 2, 2); }
+    if (there) { if (fmod(t, 0.8) < 0.5) words(c, "GO!", G15_TEXT_LARGE, 158, 20, 2); return; }
+    long h = left / 60 > 99 ? 99 : left / 60;
+    snprintf(v, sizeof(v), h ? "%ldH" : "%ld", h ? h : left);
+    words(c, v, G15_TEXT_LARGE, 158, 16, 2);
+    if (h) snprintf(v, sizeof(v), "%02ld MIN", left % 60); else snprintf(v, sizeof(v), left == 1 ? "MINUTE" : "MINUTES");
+    words(c, v, G15_TEXT_MED, 158, 29, 2);
+}
+
+static int animal(int screen, int face) { return (screen == 3 && face == 4) || (screen == 4 && face >= 5); }
+
+static double card_memory(void) {
+    unsigned long long used, total;
+    get_vram_bytes(&used, &total);
+    return total ? (double)used / total : -1;
+}
+
 static void draw_face(g15canvas *c, int screen, int face) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -443,10 +696,14 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 31: face_big_clock(c, t); break;
         case 32: face_watch(c, t); break;
         case 33: face_airbus_clock(c, t); break;
+        case 34: face_snail(c, status_now()); break;
         case 41: face_dials(c); break;
         case 42: face_graph(c, "CPU", g_hist_cpu, get_cpu_temp_c()); break;
         case 43: { int t = gpu_temp_c(1); face_graph(c, "GPU", g_hist_gpu, t < 0 ? gpu_temp_c(0) : t); break; }
         case 44: face_cockpit(c); break;
+        case 45: face_cat(c, g_cpu_pct); break;
+        case 46: face_hamster(c, get_gpu_percent(), card_memory()); break;
+        case 47: face_dog(c, status_now()); break;
         case 51: face_song(c); break;
         case 52: face_tape(c); break;
     }
