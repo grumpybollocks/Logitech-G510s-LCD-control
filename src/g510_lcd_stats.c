@@ -1171,10 +1171,10 @@ static void format_kbps(double kbps, char *out, size_t outlen) {
 
 /* --- layout --- */
 
-#define ROW_CPU  3
-#define ROW_RAM  33
-#define ROW_VRAM 23
-#define ROW_TEMP 13
+#define ROW_CPU  1
+#define ROW_RAM  28
+#define ROW_VRAM 19
+#define ROW_TEMP 10
 #define BAR_H    4
 
 #define LABEL_X  6
