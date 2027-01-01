@@ -43,14 +43,14 @@ static void big_digit(g15canvas *c, int n, int x, int y, int w, int h, int t) {
 
 /* ---- L3: time ---- */
 static void face_big_clock(g15canvas *c, const struct tm *t) {
-    const int w = 24, h = 34, y = 1, d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {8, 38, 78, 108};
+    const int w = 24, h = 30, y = 0, d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {8, 38, 78, 108};
     for (int i = 0; i < 4; i++) big_digit(c, d[i], xs[i], y, w, h, 5);
     block(c, 68, 10, 4, 4); block(c, 68, 23, 4, 4);
     char s[8];
     snprintf(s, sizeof(s), "%02d", t->tm_mday); words(c, s, G15_TEXT_LARGE, 150, 3, 1);
     strftime(s, sizeof(s), "%b", t); words(c, s, G15_TEXT_MED, 150, 15, 1);
     strftime(s, sizeof(s), "%a", t); words(c, s, G15_TEXT_MED, 150, 27, 1);
-    for (int i = 0; i < 60; i++) block(c, 8 + i * 124 / 60, i <= t->tm_sec ? 39 : 41, 1, i <= t->tm_sec ? 3 : 1);   /* the seconds */
+    for (int i = 0; i < 60; i++) block(c, 8 + i * 124 / 60, i <= t->tm_sec ? 33 : 35, 1, i <= t->tm_sec ? 3 : 1);   /* the seconds */
 }
 
 static void hand(g15canvas *c, int cx, int cy, double turn, double len, int thick) {
@@ -92,15 +92,15 @@ static void meter(g15canvas *c, int cx, int cy, int r, double v, const char *nam
     }
     if (v >= 0) hand(c, cx, cy, (v > 1 ? 1 : v) / 2 - 0.25, r - 7, 2);
     block(c, cx - 2, cy - 2, 5, 4);
-    words(c, name, G15_TEXT_MED, cx, cy + 5, 1);
+    words(c, name, G15_TEXT_MED, cx, cy + 3, 1);
 }
 
 static void face_dials(g15canvas *c) {
     int cpu = get_cpu_temp_c(), gpu = gpu_temp_c(1);
     if (gpu < 0) gpu = gpu_temp_c(0);
     char s[24];
-    snprintf(s, sizeof(s), cpu < 0 ? "CPU --" : "CPU %d\xB0", cpu); meter(c, 38, 31, 29, cpu < 0 ? -1 : (cpu - 20) / 80.0, s);
-    snprintf(s, sizeof(s), gpu < 0 ? "GPU --" : "GPU %d\xB0", gpu); meter(c, 121, 31, 29, gpu < 0 ? -1 : (gpu - 20) / 80.0, s);
+    snprintf(s, sizeof(s), cpu < 0 ? "CPU --" : "CPU %d\xB0", cpu); meter(c, 38, 27, 26, cpu < 0 ? -1 : (cpu - 20) / 80.0, s);
+    snprintf(s, sizeof(s), gpu < 0 ? "GPU --" : "GPU %d\xB0", gpu); meter(c, 121, 27, 26, gpu < 0 ? -1 : (gpu - 20) / 80.0, s);
 }
 
 static void face_graph(g15canvas *c, const char *name, const double *hist, int temp) {
@@ -137,7 +137,7 @@ static void face_needles(g15canvas *c) {
     static double bass, high;               /* a needle has weight: up fast, down slowly */
     double b = sound(0, 12), h = sound(12, 32);
     bass += (b - bass) * (b > bass ? 0.6 : 0.15); high += (h - high) * (h > high ? 0.6 : 0.15);
-    meter(c, 38, 31, 29, bass, "BASS"); meter(c, 121, 31, 29, high, "TREBLE");
+    meter(c, 38, 27, 26, bass, "BASS"); meter(c, 121, 27, 26, high, "TREBLE");
 }
 
 /* up at once, down slowly; the mark on top hangs for a while, then falls: 20 pictures a second */
@@ -152,7 +152,7 @@ static void face_needles3(g15canvas *c) {   /* bass, voice, treble */
     static vu_t u[3];
     static const char *name[3] = {"BASS", "MID", "TREBLE"};
     static const int from[4] = {0, 8, 18, 32};
-    for (int i = 0; i < 3; i++) { vu(&u[i], sound(from[i], from[i + 1])); meter(c, 27 + i * 53, 28, 24, u[i].v, name[i]); }
+    for (int i = 0; i < 3; i++) { vu(&u[i], sound(from[i], from[i + 1])); meter(c, 27 + i * 53, 27, 24, u[i].v, name[i]); }
 }
 
 static void face_deck(g15canvas *c) {       /* the two level bars of a tape deck, the loudest moment stays marked */
@@ -221,15 +221,15 @@ static void face_song(g15canvas *c) {       /* the title in full, over two lines
     if (!cut) snprintf(a, sizeof(a) - 2, "%s", g_media_title);     /* one word wider than the screen */
     line_of(c, a, G15_TEXT_LARGE, cut && cut < strlen(g_media_title) ? 1 : 6, 156);
     if (cut && cut < strlen(g_media_title)) line_of(c, g_media_title + cut + 1, G15_TEXT_LARGE, 11, 156);
-    line_of(c, g_media_artist, G15_TEXT_MED, 21, 156);
+    line_of(c, g_media_artist, G15_TEXT_MED, cut && cut < strlen(g_media_title) ? 19 : 17, 156);   /* room above the bar */
     double p = song_part();
     if (p >= 0) {
-        block(c, 4, 32, 152, 1); block(c, 4, 31, (int)(152 * p), 3); block(c, 3 + (int)(150 * p), 30, 3, 5);
+        block(c, 4, 27, 152, 1); block(c, 4, 26, (int)(152 * p), 3); block(c, 3 + (int)(150 * p), 25, 3, 5);
     }
     char t[40], *slash;
     snprintf(t, sizeof(t), "%s", g_media_elapsed);
-    if ((slash = strchr(t, '/'))) { *slash = 0; words(c, slash + 1, G15_TEXT_SMALL, 157, 36, 2); }
-    words(c, t, G15_TEXT_SMALL, 3, 36, 0);
+    if ((slash = strchr(t, '/'))) { *slash = 0; words(c, slash + 1, G15_TEXT_SMALL, 157, 31, 2); }
+    words(c, t, G15_TEXT_SMALL, 3, 31, 0);
 }
 
 static void reel(g15canvas *c, int cx, int cy, int r, double turn) {
@@ -256,8 +256,8 @@ static void face_tape(g15canvas *c) {       /* a cassette: the tape goes from th
     if (cut && cut < strlen(g_media_title)) {
         snprintf(s, sizeof(s) - 2, "%s", g_media_title + cut + 1); truncate_builtin_text(s, G15_TEXT_MED, 86); words(c, s, G15_TEXT_MED, 72, 11, 0);
     }
-    snprintf(s, sizeof(s) - 2, "%s", g_media_artist); truncate_builtin_text(s, G15_TEXT_SMALL, 86); words(c, s, G15_TEXT_SMALL, 72, 23, 0);
-    words(c, g_media_elapsed, G15_TEXT_MED, 72, 34, 0);
+    snprintf(s, sizeof(s) - 2, "%s", g_media_artist); truncate_builtin_text(s, G15_TEXT_SMALL, 86); words(c, s, G15_TEXT_SMALL, 72, 21, 0);
+    words(c, g_media_elapsed, G15_TEXT_MED, 72, 29, 0);
 }
 
 /* ---- the Airbus: two altimeters for the heat (L4) and a clock with a time tape (L3) ----

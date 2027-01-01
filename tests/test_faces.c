@@ -105,6 +105,18 @@ int main(int argc, char **argv) {
         if (argc > 1) { char p[300]; snprintf(p, sizeof(p), "%s/home-%d.ppm", argv[1], i); write_ppm(&c, p); }
     }
     CHECK(!deep && ink[1] > ink[0] + 400 && ink[2] > ink[0] + 200, "home: a hot card turns solid, a full drive is said (%d, %d, %d dots), nothing in the lowest rows", ink[0], ink[1], ink[2]);
+    /* nothing that must be read stands in the rows a low seat hides (below row 36); the cassette's frame may */
+    {
+        snprintf(g_media_title, sizeof(g_media_title), "Midnight City"); snprintf(g_media_artist, sizeof(g_media_artist), "M83"); snprintf(g_media_elapsed, sizeof(g_media_elapsed), "1:40/4:04");
+        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {5, 1, 0}, {5, 2, 70}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
+        for (int n = 0; n < 7; n++) {
+            int low_ink = 0;
+            g15r_clearScreen(&c, G15_COLOR_WHITE);
+            if (seen_low[n][0]) draw_face(&c, seen_low[n][0], seen_low[n][1]); else draw_stats_screen(&c);
+            for (int x = seen_low[n][2]; x < 160; x++) for (int y = 37; y < 43; y++) low_ink += g15r_getPixel(&c, x, y) != 0;
+            CHECK(!low_ink, "L%d face %d: nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
+        }
+    }
     struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
     g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);
     for (int x = 0; x < 160; x++) { for (int y = 0; y < 6; y++) scale += g15r_getPixel(&c, x, y) != 0; for (int y = 40; y < 43; y++) below += g15r_getPixel(&c, x, y) != 0; }
