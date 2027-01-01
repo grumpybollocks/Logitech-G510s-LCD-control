@@ -602,7 +602,7 @@ static const status_t *status_now(void) {      /* read at most once a second */
 
 enum { DOG_NO_DATA, DOG_BARKS, DOG_DONE, DOG_WORKS, DOG_SLEEPS };
 static int dog_mood(const status_t *s, long now) {
-    return !s->ok ? DOG_NO_DATA : s->waiting > 0 ? DOG_BARKS : s->done_at && now - s->done_at < 30 ? DOG_DONE : s->working > 0 ? DOG_WORKS : DOG_SLEEPS;
+    return !s->ok ? DOG_NO_DATA : s->waiting > 0 ? DOG_BARKS : s->done_at && now - s->done_at < 120 ? DOG_DONE : s->working > 0 ? DOG_WORKS : DOG_SLEEPS;
 }
 
 static void dog_head(g15canvas *c, double x, double y, int jaw, int eye) {
