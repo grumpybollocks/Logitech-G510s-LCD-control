@@ -110,8 +110,8 @@ static void face_graph(g15canvas *c, const char *name, const double *hist, int t
     words(c, "2.5 min", G15_TEXT_SMALL, 84, 2, 1);
     int last = -1;
     for (int i = 0; i < FACE_HIST; i++) {
-        int y = 42 - (int)(hist[i] * 31 / 100 + 0.5);
-        for (int k = y; k <= 42; k++) if (k == y || (i + k) % 3 == 0) px(c, 2 + i, k, 1);        /* the line, and a light shade below */
+        int y = 36 - (int)(hist[i] * 24 / 100 + 0.5);                                              /* from row 36: lower is hidden by a low seat */
+        for (int k = y; k <= 36; k++) if (k == y || (i + k) % 3 == 0) px(c, 2 + i, k, 1);        /* the line, and a light shade below */
         if (last >= 0) for (int k = last < y ? last : y; k <= (last < y ? y : last); k++) px(c, 2 + i, k, 1);
         last = y;
     }
@@ -219,9 +219,10 @@ static void face_song(g15canvas *c) {       /* the title in full, over two lines
         if (cut) a[--cut] = 0;
     }
     if (!cut) snprintf(a, sizeof(a) - 2, "%s", g_media_title);     /* one word wider than the screen */
-    line_of(c, a, G15_TEXT_LARGE, cut && cut < strlen(g_media_title) ? 1 : 6, 156);
-    if (cut && cut < strlen(g_media_title)) line_of(c, g_media_title + cut + 1, G15_TEXT_LARGE, 11, 156);
-    line_of(c, g_media_artist, G15_TEXT_MED, cut && cut < strlen(g_media_title) ? 19 : 17, 156);   /* room above the bar */
+    const int two = cut && cut < strlen(g_media_title);
+    line_of(c, a, G15_TEXT_LARGE, two ? 1 : 6, 156);
+    if (two) line_of(c, g_media_title + cut + 1, G15_TEXT_LARGE, 11, 156);
+    line_of(c, g_media_artist, G15_TEXT_MED, two ? 19 : 17, 156);   /* room above the bar */
     double p = song_part();
     if (p >= 0) {
         block(c, 4, 27, 152, 1); block(c, 4, 26, (int)(152 * p), 3); block(c, 3 + (int)(150 * p), 25, 3, 5);

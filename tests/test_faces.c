@@ -117,6 +117,14 @@ int main(int argc, char **argv) {
             CHECK(!low_ink, "L%d face %d: nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
         }
     }
+    /* the load graphs of a quiet PC: the line itself must be readable, not just the words above it */
+    for (int n = 42; n <= 43; n++) {
+        int seen = 0, low_ink = 0;
+        for (int i = 0; i < FACE_HIST; i++) { g_cpu_pct = 0; face_history_tick(1); g_hist_gpu[FACE_HIST - 1] = 0; }
+        g15r_clearScreen(&c, G15_COLOR_WHITE); draw_face(&c, 4, n - 40);
+        for (int x = 0; x < 160; x++) for (int y = 12; y < 43; y++) { if (g15r_getPixel(&c, x, y)) { if (y > 36) low_ink++; else seen++; } }
+        CHECK(seen >= FACE_HIST && !low_ink, "L4 graph %d at no load: the line stands above the hidden rows (%d seen, %d hidden)", n - 40, seen, low_ink);
+    }
     struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
     g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);
     for (int x = 0; x < 160; x++) { for (int y = 0; y < 6; y++) scale += g15r_getPixel(&c, x, y) != 0; for (int y = 40; y < 43; y++) below += g15r_getPixel(&c, x, y) != 0; }
