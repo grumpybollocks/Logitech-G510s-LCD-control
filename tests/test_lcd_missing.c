@@ -41,6 +41,10 @@ int main(void) {
     /* drain after every frame: the pipe buffer is NOT always 64 KiB -- once a user's pipes exceed
        fs.pipe-user-pages-soft, new pipes get 4-8 KiB, and 50 x 992 B would block the 5th-9th write forever */
     char drain[4096];
+    flock(reader, LOCK_EX);                                                     /* another program holds the screen */
+    for (int i = 0; i < 20; i++) send_frame(&canvas);
+    const int drawn = read(reader, drain, sizeof drain) > 0;
+    flock(reader, LOCK_UN);
     for (int i = 0; i < 50; i++) {
         send_frame(&canvas);
         while (read(reader, drain, sizeof drain) > 0) { }
@@ -50,6 +54,9 @@ int main(void) {
     for (int i = 0; i < 50; i++) send_frame(&canvas);
     fflush(stderr); int c = count_lines(log);
     int fails = 0;
+    printf("%s another program holds the screen -> nothing drawn over it\n", !drawn ? "PASS" : (fails++, "FAIL"));
+    char *odd[] = {"x", "--help", NULL};
+    printf("%s an unknown option ends at once\n", lcd_main(2, odd) == 2 ? "PASS" : (fails++, "FAIL"));
     printf("%s 50 frames, device missing -> %d log line(s) (want 1)\n", a == 1 ? "PASS" : (fails++, "FAIL"), a);
     printf("%s 50 frames, device back    -> %d new line(s) (want 1)\n", b - a == 1 ? "PASS" : (fails++, "FAIL"), b - a);
     printf("%s 50 frames, missing again  -> %d new line(s) (want 1)\n", c - b == 1 ? "PASS" : (fails++, "FAIL"), c - b);

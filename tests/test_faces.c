@@ -9,6 +9,7 @@
 #endif
 
 static int fails = 0, passes = 0;
+static const gauge_t calm6[6] = {{"CPU", "", 50, 95, ""}, {"LOAD", "%", 20, 101, ""}, {"RAM", "%", 30, 92, ""}, {"GPU", "", 40, 105, ""}, {"LOAD", "%", 5, 101, ""}, {"VRAM", "%", 10, 95, ""}};
 #define CHECK(cond, ...) do { if (cond) { printf("PASS "); passes++; } else { printf("FAIL "); fails++; } \
                               printf(__VA_ARGS__); printf("\n"); } while (0)
 
@@ -58,10 +59,39 @@ int main(int argc, char **argv) {
     setenv("HOME", TEST_SCRATCH, 1); setenv("XDG_RUNTIME_DIR", TEST_SCRATCH, 1);
     snprintf(dir, sizeof(dir), "%s/.local/share/g510-lcd", TEST_SCRATCH); mkdir_p(dir);
     status_tests();
+    /* L1, the captain: trouble and waiting chats first, then the event, the song, a busy PC, else the clock */
+    {
+        status_t n = {.ok = 1}, w = n, e = n, d = n; w.waiting = 1; e.next_at = 1600; d.done_at = 950;
+        CHECK(captain_pick(1, &n, 1, 99, 1000) == 53 && captain_pick(0, &w, 1, 99, 1000) == 53 && captain_pick(0, &d, 1, 99, 1000) == 53, "captain: a fault, a waiting chat and a done job call the dog");
+        CHECK(captain_pick(0, &e, 1, 99, 1000) == 54 && captain_pick(0, &e, 1, 99, 999) == 27 && captain_pick(0, &e, 0, 0, 1719) == 54 && captain_pick(0, &e, 0, 0, 1720) == 33, "captain: the snail from ten minutes before an event to two after");
+        CHECK(captain_pick(0, &n, 1, 99, 1000) == 27 && captain_pick(0, &n, 0, 70, 1000) == 44 && captain_pick(0, &n, 0, 69, 1000) == 33, "captain: song, then who eats the PC, else the clock");
+        int calls[4] = {0};
+        for (time_t k = 5000; k < 5000 + 3600; k++) calls[k < 5120 ? 0 : 1] += fault_calls(6, k);
+        calls[2] = fault_calls(0, 8600); calls[3] = fault_calls(6, 8600 + 700) + fault_calls(6, 8600 + 800);
+        CHECK(calls[0] == 120 && calls[1] == 100 && calls[2] && calls[3] == 2 && !fault_calls(-1, 9000), "captain: a lasting fault calls for 2 min, then 20 s in ten; a new or returned one at once (%d, %d)", calls[0], calls[1]);
+        static char cmds[][60] = {"/home/a/.local/share/claude/versions/2.1.358", "claude bg-spare --x /tmp/y", "", "/opt/7/8"};
+        static const char *const names[] = {"claude", "claude", "2.1.358", "opt"}; int wrong = 0; char got[16];
+        for (int k = 0; k < 4; k++) { program_name(got, sizeof(got), "2.1.358", cmds[k]); wrong += strcmp(got, names[k]) != 0; }
+        program_name(got, sizeof(got), "brave", cmds[1]); CHECK(!wrong && !strcmp(got, "brave"), "who eats: a version number becomes the program's name");
+        struct statvfs drive; const double told = get_disk_percent("/"); statvfs("/", &drive);
+        CHECK(fabs(told - 100.0 * (drive.f_blocks - drive.f_bavail) / drive.f_blocks) < 0.1, "every screen counts the drive as the aquarium does");
+        int seen[100] = {0}, kinds = 0, want = 0;
+        for (long k = 0; k < 10000; k += 10) seen[tour(k)] = 1;
+        for (int k = 2; k <= 5; k++) for (int q = 1; q < FACE_COUNT[k - 2]; q++) { want++; kinds += seen[k * 10 + q]; seen[k * 10 + q] = 0; }
+        int odd = 0; for (int k = 0; k < 100; k++) odd += seen[k];
+        CHECK(kinds == want && !odd, "tour: every screen comes by, and none that does not exist (%d of %d, %d)", kinds, want, odd);
+        static eater_t all[512]; char me[16] = ""; FILE *f = fopen("/proc/self/comm", "r"); if (f) { if (fscanf(f, "%15s", me) != 1) me[0] = 0; fclose(f); }
+        eaters_read(all, 512);
+        for (double end = clock_s() + 0.3; clock_s() < end;) ;                                 /* eat a whole thread */
+        int k = eaters_read(all, 512), at = -1; double sum = 0;
+        for (int i = 0; i < k; i++) { sum += all[i].cpu; if (!strcmp(all[i].name, me)) at = i; }
+        const double share = 100.0 / sysconf(_SC_NPROCESSORS_ONLN);
+        CHECK(at >= 0 && all[at].cpu > share * 0.4 && all[at].cpu < share * 1.6 && all[at].gb > 0 && sum < 130, "who eats: finds this very test with about one thread (%.1f%% of %.1f%%)", at < 0 ? -1 : all[at].cpu, share);
+    }
     unlink(faces_path());
     int v[4]; faces_read(v);
     CHECK(!v[0] && !v[1] && !v[2] && !v[3], "no faces file: your own screens");
-    state("1 2 3 0", 1, 2, 3, 0); state("1 2", 0, 0, 0, 0); state("9 -1 4 1", 0, 0, 4, 1); state("junk", 0, 0, 0, 0);
+    state("1 2 3 0", 1, 2, 3, 0); state("1 2", 0, 0, 0, 0); state("10 -1 4 1", 0, 0, 4, 1); state("junk", 0, 0, 0, 0);
 
     static const char *songs[][3] = {{"Midnight City", "M83", "1:40/4:04"}, {"", "", ""}, {"A live stream with quite a long name that needs two lines", "Somebody", "LIVE"},
                                      {"Oneverylongwordwithoutanyspaceinsideitthatisfarwiderthanthescr", "x", "9999:59/9999:59"}};
@@ -72,10 +102,7 @@ int main(int argc, char **argv) {
     for (int s = 0; s < 4; s++) {
         snprintf(g_media_title, sizeof(g_media_title), "%s", songs[s][0]); snprintf(g_media_artist, sizeof(g_media_artist), "%s", songs[s][1]);
         snprintf(g_media_elapsed, sizeof(g_media_elapsed), "%s", songs[s][2]);
-        for (int i = 0; i < FACE_HIST; i++) {
-            g_cpu_pct = s == 1 ? 0 : 50 + 45 * sin(i / 9.0) * sin(i / 23.0); 
-            face_history_tick(1); g_hist_gpu[FACE_HIST - 1] = s == 1 ? 0 : 50 + 40 * sin(i / 14.0) * cos(i / 31.0);
-        }
+        g_cpu_pct = s == 1 ? 0 : 55;
         for (int i = 0; i < VIZ_NUM_BARS; i++) g_viz_bars[i] = s == 1 ? 0 : (s == 3 ? 99 : 0.045 * exp(-i / 12.0));
         for (int screen = 2; screen <= 5; screen++)
             for (int face = 1; face < FACE_COUNT[screen - 2]; face++) {
@@ -90,10 +117,7 @@ int main(int argc, char **argv) {
             }
     }
     CHECK(ok, "every face draws something with ordinary, missing and absurd data");
-    CHECK(n == 19 && !alike, "%d faces, no two alike", n);
-    g_cpu_pct = 11; face_history_tick(1); g_cpu_pct = 77; face_history_tick(2);
-    CHECK(g_hist_cpu[FACE_HIST - 1] == 77 && g_hist_cpu[FACE_HIST - 2] == 77 && g_hist_cpu[FACE_HIST - 3] == 11, "2 s between two calls = 2 columns");
-    face_history_tick(1000000); CHECK(g_hist_cpu[0] == 77, "after a long sleep of the PC: full width, no endless loop");
+    CHECK(n == 24 && !alike, "%d faces, no two alike", n);
     /* the Airbus: the reel arrives, never overshoots, and shows the right figure; extremes draw */
     servo_t v0 = {0}; servo(&v0, 50, 0.05, 7); double before = 50; int smooth = 1;
     for (int i = 0; i < 80; i++) { double q = servo(&v0, 60, 0.05, 7); if (q < before - 1e-9 || q > 60 + 1e-9) smooth = 0; before = q; }
@@ -110,7 +134,7 @@ int main(int argc, char **argv) {
     static g15canvas low[2]; int told = 0, hidden = 0;
     for (int i = 0; i < 2; i++) {
         g15r_initCanvas(&low[i]); g_cpu_pct = i ? 83 : 38;
-        for (int k = 0; k < 3; k++) { g15r_clearScreen(&low[i], G15_COLOR_WHITE); draw_face(&low[i], 4, 4); }
+        for (int k = 0; k < 3; k++) { g15r_clearScreen(&low[i], G15_COLOR_WHITE); draw_face(&low[i], 4, 2); }
     }
     for (int y = 0; y < 43; y++) for (int x = 4; x < 76; x++) if (!g15r_getPixel(&low[0], x, y) != !g15r_getPixel(&low[1], x, y)) { if (y < 8 && x > 55) told++; if (y > 36 && x < 40) hidden++; }
     CHECK(told > 5 && !hidden, "cockpit: the load stands in the top rows, none of it in the lowest");
@@ -118,7 +142,7 @@ int main(int argc, char **argv) {
     int under = 0, moved = 0; g15canvas net[2];
     for (int i = 0; i < 2; i++) {
         memset(&net[i], 0, sizeof(net[i])); g15r_initCanvas(&net[i]);
-        g_net_down_kbps = i ? 1023999 : 0; draw_face(&net[i], 4, 4);
+        g_net_down_kbps = i ? 1023999 : 0; draw_face(&net[i], 4, 2);
         for (int x = 57; x < 103; x++) for (int y = 37; y < 43; y++) under += g15r_getPixel(&net[i], x, y) != 0;
     }
     for (int y = 17; y < 37; y++) for (int x = 57; x < 103; x++) moved += !g15r_getPixel(&net[0], x, y) != !g15r_getPixel(&net[1], x, y);
@@ -139,22 +163,14 @@ int main(int argc, char **argv) {
     /* nothing that must be read stands in the rows a low seat hides (below row 36); the cassette's frame may */
     {
         snprintf(g_media_title, sizeof(g_media_title), "Midnight City"); snprintf(g_media_artist, sizeof(g_media_artist), "M83"); snprintf(g_media_elapsed, sizeof(g_media_elapsed), "1:40/4:04");
-        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {5, 1, 0}, {5, 2, 70}, {3, 4, 0}, {4, 5, 0}, {4, 6, 0}, {4, 7, 0}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
-        for (int n = 0; n < 11; n++) {
+        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {4, 3, 0}, {4, 4, 0}, {4, 5, 0}, {4, 6, 0}, {4, 7, 0}, {2, 7, 0}, {2, 8, 70}, {5, 1, 0}, {5, 2, 0}, {5, 3, 0}, {5, 4, 0}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
+        for (int n = 0; n < 16; n++) {
             int low_ink = 0;
             g15r_clearScreen(&c, G15_COLOR_WHITE);
             if (seen_low[n][0]) draw_face(&c, seen_low[n][0], seen_low[n][1]); else draw_stats_screen(&c);
             for (int x = seen_low[n][2]; x < 160; x++) for (int y = 37; y < 43; y++) low_ink += g15r_getPixel(&c, x, y) != 0;
-            CHECK(!low_ink, "L%d face %d: nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
+            CHECK(!low_ink && lit(&c) > 20, "L%d face %d: drawn, nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
         }
-    }
-    /* the load graphs of a quiet PC: the line itself must be readable, not just the words above it */
-    for (int n = 42; n <= 43; n++) {
-        int seen = 0, low_ink = 0;
-        for (int i = 0; i < FACE_HIST; i++) { g_cpu_pct = 0; face_history_tick(1); g_hist_gpu[FACE_HIST - 1] = 0; }
-        g15r_clearScreen(&c, G15_COLOR_WHITE); draw_face(&c, 4, n - 40);
-        for (int x = 0; x < 160; x++) for (int y = 12; y < 43; y++) { if (g15r_getPixel(&c, x, y)) { if (y > 36) low_ink++; else seen++; } }
-        CHECK(seen >= FACE_HIST && !low_ink, "L4 graph %d at no load: the line stands above the hidden rows (%d seen, %d hidden)", n - 40, seen, low_ink);
     }
     /* the animals tell their numbers, stuck-at-the-edge data draws, and nothing falls into the hidden rows */
     {
@@ -168,7 +184,7 @@ int main(int argc, char **argv) {
             g15r_clearScreen(&a, G15_COLOR_WHITE); face_wheels(&a, g);
             g15r_clearScreen(&b, G15_COLOR_WHITE); face_hamster(&b, loads[n], 4 * m, m ? 16 : 0, m == 0 ? -1 : 25 * m);
             status_t v = s; v.ok = m > 0; v.waiting = m == 1; v.done_at = m == 2 ? s.done_at : 1; v.working = m == 3;
-            g15r_clearScreen(&c, G15_COLOR_WHITE); face_dog(&c, &v, n == 4 ? "VRAM FULL" : NULL, "100%", m ? 120 : -1);
+            g15r_clearScreen(&c, G15_COLOR_WHITE); face_dog(&c, &v, n == 4 ? "VRAM FULL" : NULL, "100%", m ? 120 : -1, calm6);
             for (int i = 0; i < 3; i++) for (int x = 0; x < 160; x++) for (int y = 37; y < 43; y++) low_ink += g15r_getPixel(k[i], x, y) != 0;
         }
         gauge_t g[6] = {{"CPU", "", 50, 95, "CPU HOT"}, {"LOAD", "%", 20, 101, ""}, {"RAM", "%", 30, 92, "RAM FULL"}, {"GPU", "", 50, 105, "GPU HOT"}, {"LOAD", "%", 40, 101, ""}, {"VRAM", "%", 50, 95, "VRAM FULL"}};
@@ -178,7 +194,7 @@ int main(int argc, char **argv) {
         g15r_clearScreen(&a, G15_COLOR_WHITE); face_hamster(&a, 50, 2, 16, 51); g15r_clearScreen(&b, G15_COLOR_WHITE); face_hamster(&b, 50, 7, 16, 72);
         for (int x = 82; x < 118; x++) for (int y = 13; y < 28; y++) told[1] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
         status_t w = s; w.waiting = 7;
-        g15r_clearScreen(&a, G15_COLOR_WHITE); face_dog(&a, &s, NULL, "", 120); g15r_clearScreen(&b, G15_COLOR_WHITE); face_dog(&b, &w, "CPU HOT", "97", 120);
+        g15r_clearScreen(&a, G15_COLOR_WHITE); face_dog(&a, &s, NULL, "", 120, calm6); g15r_clearScreen(&b, G15_COLOR_WHITE); face_dog(&b, &w, "CPU HOT", "97", 120, calm6);
         for (int x = 90; x < 160; x++) for (int y = 30; y < 37; y++) told[2] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
         CHECK(told[0] > 5 && told[1] > 5 && told[2] > 0 && !low_ink, "animals tell usage, memory and faults (%d, %d, %d), nothing hidden (%d)", told[0], told[1], told[2], low_ink);
     }
@@ -199,6 +215,32 @@ int main(int argc, char **argv) {
             for (int x = 100; x < 160; x++) for (int y = 0; y < 12; y++) *(n ? &hot : &calm) += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
         }
         CHECK(!calm && hot, "hamster: 104 degrees is calm, 105 is hot, as at home (%d, %d)", calm, hot);
+        int same = 0, over = 0, low_rows = 0;
+        static g15canvas way[SNAIL_COUNT];
+        for (int n = 0; n < SNAIL_COUNT; n++) {
+            g15r_initCanvas(&way[n]); g15r_clearScreen(&way[n], G15_COLOR_WHITE); snail_now(&way[n], n);
+            for (int k = 1; k < n; k++) same += !memcmp(way[k].buffer, way[n].buffer, G15_BUFFER_LEN);
+            for (int x = 0; x < 160; x++) for (int y = 37; y < 43; y++) low_rows += g15r_getPixel(&way[n], x, y) != 0;
+        }
+        CHECK(!same && !low_rows, "snail: every pick is drawn and looks its own, nothing hidden (%d, %d)", same, low_rows);
+        status_t none = {.ok = 1}; gauge_t full = {"", "%", 92, 92, ""};
+        g15r_clearScreen(&a, G15_COLOR_WHITE); face_snail(&a, &none, &full, ""); full.v = 91; g15r_clearScreen(&b, G15_COLOR_WHITE); face_snail(&b, &none, &full, "");
+        for (int x = 70; x < 100; x++) for (int y = 9; y < 17; y++) over += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
+        CHECK(over > 5, "snail: at the limit he has arrived, one below not yet (%d)", over);
+        char keep[300]; snprintf(keep, sizeof(keep), "%.*ssnail", (int)(strlen(faces_path()) - 5), faces_path());
+        static const char *const text[] = {"8", "9", "-1", "junk", ""}; int bad = 0;
+        for (int n = 0; n < 5; n++) { FILE *o = fopen(keep, "w"); if (!o) { bad++; break; } fputs(text[n], o); fclose(o); bad += snail_read() != (n ? 0 : 8); }
+        unlink(keep); CHECK(!bad && snail_read() == 0, "snail: a missing or odd pick means the day");
+        int light[3], skies[3] = {0};
+        static g15canvas sk[3]; static const double how[3] = {3, 50, 88};
+        for (int n = 0; n < 3; n++) {
+            light[n] = 0; g15r_clearScreen(&a, G15_COLOR_WHITE); face_hamster(&a, how[n], 2, 16, 60);
+            for (int x = 46; x < 78; x++) for (int y = 0; y < 20; y++) light[n] += g15r_getPixel(&a, x, y) != 0;
+            g15r_initCanvas(&sk[n]); g15r_clearScreen(&sk[n], G15_COLOR_WHITE); face_city(&sk[n], how, 3, how[n], 60, 12);
+        }
+        for (int n = 0; n < 3; n++) for (int x = 52; x < 126; x++) for (int y = 0; y < 13; y++) skies[n] += !g15r_getPixel(&sk[n], x, y) != !g15r_getPixel(&sk[(n + 1) % 3], x, y);
+        CHECK(light[0] + 10 < light[1] && light[1] + 10 < light[2], "hamster: the faster it runs, the brighter the bulb (%d, %d, %d)", light[0], light[1], light[2]);
+        CHECK(skies[0] > 20 && skies[1] > 20 && skies[2] > 20, "city: sun, clouds and storm are three different skies");
         status_t s = {.ok = 1, .waiting = 1}; int growls = 0, alone = 0;
         for (long n = 1000; n < 1016; n++) growls += dog_growls(&s, n);
         s.waiting = 0; for (long n = 1000; n < 1016; n++) alone += dog_growls(&s, n);

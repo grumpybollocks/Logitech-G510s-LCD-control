@@ -4,12 +4,13 @@
 #define FACES_STATE_H
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-static const int FACE_COUNT[4] = {7, 5, 8, 3};   /* your own screen included */
+static const int FACE_COUNT[4] = {10, 5, 8, 5};   /* L2 sound and music, L3 clocks, L4 data, L5 animals; your own screen included */
 
-/* L1 is the main key: from anywhere it goes home, pressed again it shows the next of these screens (numbers of the screen-state file) */
+/* L1 has no screen of its own: the captain shows what matters right now, pressed again the tour shows everything (numbers of the screen-state file) */
 #define HOME_SCREEN 6
-static const int L1_SCREENS[3] = {HOME_SCREEN, 0, 1};      /* home, stats, clock */
+static const int L1_SCREENS[2] = {HOME_SCREEN, 0};         /* captain, tour */
 
 static const char *faces_path(void) {
     static char path[256];
@@ -26,4 +27,8 @@ static void faces_read(int f[4]) {
     if (in) fclose(in);
     for (int i = 0; i < 4; i++) f[i] = (n == 4 && v[i] >= 0 && v[i] < FACE_COUNT[i]) ? v[i] : 0;
 }
+
+/* what the snail's way stands for, picked in the app (file "snail" beside "faces"):
+   0 the day, 1 the next planned job, 2-7 the home screen's gauges in their order, 8 the system drive */
+#define SNAIL_COUNT 9
 #endif

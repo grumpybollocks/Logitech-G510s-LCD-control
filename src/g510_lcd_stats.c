@@ -21,6 +21,7 @@
 #include <time.h>
 #include <ctype.h>
 #include <sys/statvfs.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -149,10 +150,12 @@ static void send_frame(g15canvas *canvas) {
             fd = -1;
             errno = ENXIO;
         }
+        /* one program at a time: two of them drew over each other on 2 Jan 2027. Freed by the kernel when its holder ends. */
+        if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0) { close(fd); fd = -1; errno = EWOULDBLOCK; }
         if (fd < 0) {
             if (!lcd_missing) {
                 fprintf(stderr, "g510-lcd-stats: open " G510_LCD_DEV ": %s (will retry silently every frame)\n",
-                        errno == ENXIO ? "not the G510 LCD interface (udev still updating?)" : strerror(errno));
+                        errno == ENXIO ? "not the G510 LCD interface (udev still updating?)" : errno == EWOULDBLOCK ? "another program draws on it" : strerror(errno));
                 lcd_missing = 1;
             }
             return;
@@ -854,7 +857,7 @@ static double get_disk_percent(const char *path) {
     struct statvfs st;
     if (statvfs(path, &st) != 0) return -1;
     if (st.f_blocks == 0) return -1;
-    return 100.0 * (st.f_blocks - st.f_bfree) / st.f_blocks;
+    return 100.0 * (st.f_blocks - st.f_bavail) / st.f_blocks;   /* what is kept back for the system is not free to you */
 }
 
 static double get_uptime_hours(void) {
@@ -936,6 +939,7 @@ static void update_net_speed(void) {
    instead of testing both. */
 static char g_media_title[64] = "";
 static char g_media_artist[48] = "";
+static int g_media_playing = 0;       /* a player says "Playing" (a live stream has no moving time) */
 static char g_media_elapsed[32] = ""; /* wide enough for even an absurdly long podcast (e.g. 9999:59/9999:59) -- -Wformat-truncation caught the original 16-byte buffer as theoretically too small, real warning, not ignored */
 
 /* Real bug, direct report: "its also picking up a (56) which is just
@@ -1121,6 +1125,7 @@ static void update_media_info(void) {
         media_skip_save();
     }
 
+    g_media_playing = title_rank >= 2;
     strncpy(g_media_title, title_buf, sizeof(g_media_title) - 1);
     strncpy(g_media_artist, artist_buf, sizeof(g_media_artist) - 1);
     if (time_rank >= 0 && pos_us >= 0 && len_us >= 0) {
@@ -2800,6 +2805,7 @@ int main(int argc, char **argv) {
             face = strcmp(argv[4], "live") == 0 ? f[screen - 2] : atoi(argv[4]);
             if (face < 0 || face >= FACE_COUNT[screen - 2]) face = 0;
         }
+        if (screen < 2 || screen > 5) { int p = screen == 0 ? tour((long)mono_now()) : captain(); screen = p / 10; face = p % 10; }   /* L1; shortcut: one look cannot tell that a song plays */
         g15canvas canvas G15_CANVAS_AUTO = {0};
         g15r_initCanvas(&canvas);
         /* (2026-11-10) The GUI runs this every 0.12-2 s. playerctl used
@@ -2808,26 +2814,27 @@ int main(int argc, char **argv) {
            the LCD shows. Now media only when this screen shows it, and
            CPU% from two samples 50 ms apart only when it's displayed. */
         load_custom_screens();
-        if ((screen == 0 || screen == HOME_SCREEN || (screen == 4 && face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
+        if (((screen == 4 && face) || lively(screen, face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
             /* live service not running: two samples of our own, 50 ms apart */
             update_cpu_percent();
             usleep(50000);
             update_cpu_percent();
         }
         update_net_speed();
-        if (face ? screen == 5 : screen_uses(screen, "MEDIA_")) update_media_info();
+        if (face ? player(screen, face) : screen_uses(screen, "MEDIA_")) update_media_info();
         viz_set_preview_placeholder();
-        if (screen == 1) draw_clock_screen(&canvas);
-        else if (screen == HOME_SCREEN) draw_home(&canvas);
-        else if (face) {
-            face_history_tick(1);
-            draw_face(&canvas, screen, face);
-        } else if (screen >= 2 && screen <= 5) {
+        if (face) draw_face(&canvas, screen, face);
+        else {
             draw_custom_screen(&canvas, screen);
             write_bounds_meta(outpath);
-        } else draw_stats_screen(&canvas);
+        }
         write_ppm(&canvas, outpath);
         return 0;
+    }
+
+    if (argc > 1) {      /* an option nobody knows must not become a second live program */
+        fprintf(stderr, "usage: g510_lcd_stats [--sensors | --preview SCREEN [FILE [FACE|live]]]\n");
+        return 2;
     }
 
     /* Live LCD loop only (2026-11-10): installed after the one-shot
@@ -2869,13 +2876,14 @@ int main(int argc, char **argv) {
            ~86,400 playerctl launches/day (~6 ms CPU each). Now: capture
            only while the visible screen has a visualizer (L2/L5 today),
            and query media only while it has a MEDIA_* element (L5). */
-        int screen = read_screen();
-        custom_screen_t *cur_cs = (screen >= 2 && screen <= 5) ? &custom_screens[screen - 2] : NULL;
-        int faces[4], face = 0;
-        if (cur_cs) { faces_read(faces); face = faces[screen - 2]; }
-        int need_viz = face ? screen == 2 : cur_cs && cur_cs->visualizer_count > 0;
-        int need_media = face && screen == 5;
-        if (cur_cs && !face) {
+        int screen = read_screen(), faces[4], face;
+        const int on_l1 = screen < 2 || screen > 5;
+        if (on_l1) { int p = screen == 0 ? tour((long)mono_now()) : captain(); screen = p / 10; face = p % 10; }
+        else { faces_read(faces); face = faces[screen - 2]; }
+        custom_screen_t *cur_cs = &custom_screens[screen - 2];
+        int need_viz = face ? screen == 2 && !player(screen, face) : cur_cs->visualizer_count > 0;
+        int need_media = player(screen, face);
+        if (!face) {
             for (int i = 0; i < cur_cs->count; i++) {
                 if (strncmp(cur_cs->elements[i].sensor, "MEDIA_", 6) == 0) { need_media = 1; break; }
             }
@@ -2890,58 +2898,46 @@ int main(int argc, char **argv) {
             update_cpu_percent();
             update_net_speed();
             publish_cpu();
-            static time_t history_at = 0;
-            face_history_tick(history_at ? (long)(now_t - history_at) : 1);
-            history_at = now_t;
+            g_busy += (fmax(g_cpu_pct, get_gpu_percent()) - g_busy) * 0.1;
             /* MAXTEMP used to update only while the stats screen was shown */
             int t = get_cpu_temp_c();
             if (t > max_temp_seen) max_temp_seen = t;
-            if (need_media) update_media_info();
+            if (need_media || (on_l1 && now_t % 5 == 0)) {       /* the captain listens every 5 s whether a song plays */
+                update_media_info();
+                if (g_media_playing) g_playing_at = now_t;
+            }
             last_slow_update = now_t;
         }
         if (need_viz) update_visualizer();
         else if (g_viz_pid > 0 || g_viz_owns_file) viz_stop_capture(); /* left a visualizer screen: stop recording (or drop a dead parec's file) */
 
-        if (screen == 1 || screen == HOME_SCREEN) {
-            if (screen == 1) draw_clock_screen(&canvas); else draw_home(&canvas);
-            send_frame(&canvas);
-            sleep_or_screen_change(ms_to_next_second());
-            continue;
-        }
         if (face) {
             draw_face(&canvas, screen, face);
             send_frame(&canvas);
-            if (need_viz || (screen == 4 && face == 4)) usleep(50000);   /* sound and the cockpit move */
-            else sleep_or_screen_change(animal(screen, face) ? 125 : ms_to_next_second());
+            if (need_viz || (screen == 4 && face == 2)) usleep(50000);   /* sound and the cockpit move */
+            else sleep_or_screen_change(lively(screen, face) ? 125 : ms_to_next_second());
             continue;
         }
-        if (screen >= 2 && screen <= 5) {
-            draw_custom_screen(&canvas, screen);
-            send_frame(&canvas);
-            /* Only speed up the redraw loop for screens that actually
-               HAVE a visualizer on them -- a plain sensor/text/image
-               screen gains nothing from redrawing 10x/sec and would
-               just burn CPU and USB bandwidth for no visible change. */
-            custom_screen_t *cs = &custom_screens[screen - 2];
-            if (cs->visualizer_count > 0) {
-                /* Was ~10fps (100ms). Direct request: "i need the
-                   visualizer respons faster" -- the real bottleneck
-                   turned out to be capture latency (see
-                   --latency-msec in audio_visualizer.h, ~0.7s fixed
-                   down to ~50ms), but once that's fixed this draw
-                   cadence becomes the next-largest source of lag, so
-                   it's doubled too. 20fps is still cheap for a tiny
-                   160x43 monochrome frame over USB. */
-                usleep(50000); /* ~20fps -- a screen change is picked up next frame anyway */
-            } else {
-                sleep_or_screen_change(1000);
-            }
-            continue;
-        }
-
-        draw_stats_screen(&canvas);
+        draw_custom_screen(&canvas, screen);
         send_frame(&canvas);
-        sleep_or_screen_change(2000);
+        /* Only speed up the redraw loop for screens that actually
+           HAVE a visualizer on them -- a plain sensor/text/image
+           screen gains nothing from redrawing 10x/sec and would
+           just burn CPU and USB bandwidth for no visible change. */
+        custom_screen_t *cs = &custom_screens[screen - 2];
+        if (cs->visualizer_count > 0) {
+            /* Was ~10fps (100ms). Direct request: "i need the
+               visualizer respons faster" -- the real bottleneck
+               turned out to be capture latency (see
+               --latency-msec in audio_visualizer.h, ~0.7s fixed
+               down to ~50ms), but once that's fixed this draw
+               cadence becomes the next-largest source of lag, so
+               it's doubled too. 20fps is still cheap for a tiny
+               160x43 monochrome frame over USB. */
+            usleep(50000); /* ~20fps -- a screen change is picked up next frame anyway */
+        } else {
+            sleep_or_screen_change(1000);
+        }
     }
     return 0;
 }

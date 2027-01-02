@@ -99,11 +99,28 @@ static void log_button(const char *name) {
     fclose(f);
 }
 
+/* 1 = the app's file knows this key and has nothing on it: no use stopping at an empty picture */
+static int own_empty(int screen) {
+    char path[300], line[200], head[16];
+    snprintf(path, sizeof(path), "%s", faces_path());
+    strcpy(strrchr(path, '/') + 1, "custom_screens.txt");
+    snprintf(head, sizeof(head), "SCREEN L%d", screen);
+    FILE *f = fopen(path, "r");
+    int in = 0, seen = 0, parts = 0;
+    while (f && fgets(line, sizeof(line), f)) {
+        if (!strncmp(line, "SCREEN ", 7)) { in = !strncmp(line, head, strlen(head)); seen |= in; }
+        else if (in && line[strspn(line, " \t\r\n")]) parts++;
+    }
+    if (f) fclose(f);
+    return seen && !parts;
+}
+
 /* the key of the screen that is already shown: its next face, remembered over a restart */
 static void next_face(int screen) {
     int f[4];
     faces_read(f);
     f[screen - 2] = (f[screen - 2] + 1) % FACE_COUNT[screen - 2];
+    if (!f[screen - 2] && own_empty(screen)) f[screen - 2] = 1;
     char dir[256], tmp[300];
     snprintf(dir, sizeof(dir), "%s", faces_path());
     *strrchr(dir, '/') = 0;
@@ -115,7 +132,7 @@ static void next_face(int screen) {
     if (fclose(out) == 0) rename(tmp, faces_path());
 }
 
-/* L1..L5 = 1..5. L1 goes home from anywhere, pressed again: stats, clock, home. The others: their screen, pressed again its next face. */
+/* L1..L5 = 1..5. L1: the captain from anywhere, pressed again the tour. The others: their screen, pressed again its next face. */
 static void press(int key) {
     int cur = read_screen();
     if (key == 1) {

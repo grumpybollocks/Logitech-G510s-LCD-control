@@ -1,18 +1,6 @@
-/* The built-in faces behind the keys (press the key again): L1 home, L2 sound, L3 time, L4 the PC, L5 music.
+/* The built-in faces behind the keys (press the key again): L1 home, L2 sound and music, L3 clocks, L4 data, L5 animals.
    Included by g510_lcd_stats.c after its sensors, text helpers and the visualizer. */
 #include "faces_state.h"
-
-#define FACE_HIST 156                       /* one column a second */
-static double g_hist_cpu[FACE_HIST], g_hist_gpu[FACE_HIST];
-
-static void face_history_tick(long seconds) {   /* one column for every second since the last call: the stats screen calls every 2 s */
-    double gpu = get_gpu_percent();
-    if (seconds > FACE_HIST) seconds = FACE_HIST;
-    while (seconds-- > 0) {
-        for (int i = 1; i < FACE_HIST; i++) { g_hist_cpu[i - 1] = g_hist_cpu[i]; g_hist_gpu[i - 1] = g_hist_gpu[i]; }
-        g_hist_cpu[FACE_HIST - 1] = g_cpu_pct; g_hist_gpu[FACE_HIST - 1] = gpu > 0 ? gpu : 0;
-    }
-}
 
 static int g_clip_top = 0, g_clip_bottom = G15_LCD_HEIGHT;      /* rows a turning figure may use */
 static void px(g15canvas *c, int x, int y, int on) {
@@ -95,28 +83,6 @@ static void meter(g15canvas *c, int cx, int cy, int r, double v, const char *nam
     words(c, name, G15_TEXT_MED, cx, cy + 3, 1);
 }
 
-static void face_dials(g15canvas *c) {
-    int cpu = get_cpu_temp_c(), gpu = gpu_temp_c(1);
-    if (gpu < 0) gpu = gpu_temp_c(0);
-    char s[24];
-    snprintf(s, sizeof(s), cpu < 0 ? "CPU --" : "CPU %d\xB0", cpu); meter(c, 38, 27, 26, cpu < 0 ? -1 : (cpu - 20) / 80.0, s);
-    snprintf(s, sizeof(s), gpu < 0 ? "GPU --" : "GPU %d\xB0", gpu); meter(c, 121, 27, 26, gpu < 0 ? -1 : (gpu - 20) / 80.0, s);
-}
-
-static void face_graph(g15canvas *c, const char *name, const double *hist, int temp) {
-    char s[32];
-    snprintf(s, sizeof(s), "%s %d%%", name, (int)(hist[FACE_HIST - 1] + 0.5)); words(c, s, G15_TEXT_MED, 2, 1, 0);
-    if (temp >= 0) { snprintf(s, sizeof(s), "%d\xB0", temp); words(c, s, G15_TEXT_MED, 158, 1, 2); }
-    words(c, "2.5 min", G15_TEXT_SMALL, 84, 2, 1);
-    int last = -1;
-    for (int i = 0; i < FACE_HIST; i++) {
-        int y = 36 - (int)(hist[i] * 24 / 100 + 0.5);                                              /* from row 36: lower is hidden by a low seat */
-        for (int k = y; k <= 36; k++) if (k == y || (i + k) % 3 == 0) px(c, 2 + i, k, 1);        /* the line, and a light shade below */
-        if (last >= 0) for (int k = last < y ? last : y; k <= (last < y ? y : last); k++) px(c, 2 + i, k, 1);
-        last = y;
-    }
-}
-
 /* ---- L2: sound ---- */
 static double sound(int from, int to) {     /* mean level of some bars, 0..1 */
     double sum = 0;
@@ -196,7 +162,7 @@ static void face_peaks(g15canvas *c) {      /* bars with marks that hang and fal
     }
 }
 
-/* ---- L5: music ---- */
+/* ---- L2: music ---- */
 static double song_part(void) {             /* 0..1 of the song, -1 = not known (live) */
     int a, b, x, y;
     if (sscanf(g_media_elapsed, "%d:%d/%d:%d", &a, &b, &x, &y) != 4 || x * 60 + y <= 0) return -1;
@@ -448,7 +414,7 @@ static void draw_home(g15canvas *c) {
     draw_home_with(c, localtime(&now), gauges_now(), get_disk_percent("/"));
 }
 
-/* ---- animals: L4 wheels, hamster, guard dog; L3 snail ----
+/* ---- L5: animals ----
    Shapes are filled by the middle of each dot; on = 0 cuts a black part out of a figure. */
 static void ellipse(g15canvas *c, double cx, double cy, double a, double b, double turn, int on) {
     double r = a > b ? a : b, co = cos(turn), si = sin(turn);
@@ -545,6 +511,18 @@ static void face_wheels(g15canvas *c, const gauge_t g[6]) {   /* the faster the 
     }
 }
 
+/* hangs on a wire from the wheel: dark while it stands, more and longer rays the faster it turns */
+static void bulb(g15canvas *c, double v, double t) {
+    const double x = 60, y = 11;
+    block(c, 24, 0, 37, 1); block(c, 58, 1, 5, 4);
+    ellipse(c, x, y, 5.5, 5.5, 0, 1); ellipse(c, x, y, 4.5, 4.5, 0, 0);
+    LINE(c, 1, x - 2, y - 4, x - 1, y); LINE(c, 1, x - 1, y, x + 1, y); LINE(c, 1, x + 1, y, x + 2, y - 4);      /* the filament */
+    if (v < 0.06 || (v > 0.9 && fmod(t, 1.1) < 0.12)) return;                                                   /* flat out it flickers */
+    for (int i = 0; i < 11; i++) {
+        const double a = -0.35 + i * (M_PI + 0.7) / 10, far = 8 + v * 6;
+        if (v > 0.5 || i % 2 == 0) LINE(c, 1, x + cos(a) * 7.5, y + sin(a) * 7.5, x + cos(a) * far, y + sin(a) * far);
+    }
+}
 static void face_hamster(g15canvas *c, double load, double gb, double all, int temp) {     /* card memory used and all, GB; all 0 = unknown */
     static phase_t p;
     double v = load < 0 ? 0 : load > 100 ? 1 : load / 100, t = clock_s(), r = step(&p, t, v < 0.06 ? 0 : 2 + v * 15);
@@ -565,13 +543,13 @@ static void face_hamster(g15canvas *c, double load, double gb, double all, int t
     ellipse(c, hx + 2, hy - 1.5, 0.9, 0.9, 0, 0);
     if (v < 0.06) {
         ellipse(c, 64, 29, 1.8, 0.8, 0, 0); zz(c, 66, 22, t);
-        dream(c, 60, 22, 56, 9); for (int i = 0; i < 3; i++) ellipse(c, 50 + i * 6, 9 + (i == 1 ? -2 : 1), 2.2, 1.4, -0.6, 1);   /* of seeds */
     }
     else {
         ellipse(c, x - 9, 27 - b, 1.5, 1.5, 0, 1);
         static const double leg[4][2] = {{-5, 0}, {-2, M_PI}, {3, M_PI}, {6, 0}};
         for (int i = 0; i < 4; i++) { double d = leg[i][0], a = sin(r * 1.3 + leg[i][1]); LINE(c, 1, x + d, 29 - b, x + d + a * 4.5, 32.5 - fabs(a) * 0.6); }
     }
+    bulb(c, v, t);
     for (int i = 0; i < 16; i++) {
         int sx = 80 + i % 8 * 10, sy = 29 + (i >> 3) * 5;
         if (i >= eaten) ellipse(c, sx, sy, 2.5, 1.7, -0.6, 1); else px(c, sx, sy, 1);
@@ -656,8 +634,16 @@ static void ago(char *out, size_t len, long sec) {
     else if (sec < 3600) snprintf(out, len, "%ld MIN AGO", sec / 60);
     else snprintf(out, len, "%ld HR AGO", sec / 3600 > 99 ? 99 : sec / 3600);
 }
-/* fault: what is wrong with the PC (NULL = nothing), value: its number, free_gb: room left on the system drive */
-static void face_dog(g15canvas *c, const status_t *s, const char *fault, const char *value, long free_gb) {
+static void paw(g15canvas *c, double x, double y) {
+    ellipse(c, x, y + 1.5, 2.6, 2, 0, 1);
+    for (int i = -1; i <= 1; i++) ellipse(c, x + i * 2.4, y - 2 - (i ? 0 : 0.8), 1, 1.2, 0, 1);
+}
+static void up_text(char *out, size_t len) {      /* how long the PC has been on */
+    const int h = (int)get_uptime_hours();
+    if (h < 24) snprintf(out, len, "%dH", h); else snprintf(out, len, "%dD %dH", h / 24, h % 24);
+}
+/* fault: what is wrong with the PC (NULL = nothing), value: its number, free_gb: room left on the system drive, g: the PC's readings */
+static void face_dog(g15canvas *c, const status_t *s, const char *fault, const char *value, long free_gb, const gauge_t g[6]) {
     const long now = (long)time(NULL);
     int mood = fault ? DOG_BARKS : dog_mood(s, now);
     double t = clock_s();
@@ -683,32 +669,55 @@ static void face_dog(g15canvas *c, const status_t *s, const char *fault, const c
         if (open) for (int d = -5; d <= 5; d += 5) LINE(c, 1, 65, 10 + d * 0.5, 69 + (d ? 0 : 2), 10 + d);
         if (mood == DOG_DONE) { bone(c, 55, y - 5); rounded(c, 66, y - 7, 4, 11, 1); for (int i = 0; i < 2; i++) for (int k = 67; k < 69; k++) px(c, k, (int)lround(y) - 4 + i * 3, 0); }
     }
-    block(c, 2, 36, 68, 1);
+    block(c, 2, 36, 82, 1);
+    if (mood != DOG_BARKS && mood != DOG_DONE && free_gb >= 0) {             /* his bowl: as full as the drive has room, up to 100 GB */
+        const int food = (int)lround(fmin(free_gb, 100) / 100.0 * 3);
+        POLY(c, 70, 32, 83, 32, 81, 36, 72, 36);
+        for (int i = 0; i < food; i++) ellipse(c, 76.5, 31.5 - i * 1.4, 5 - i * 1.5, 1.4, 0, 1);
+        for (int x = 69; x < 84; x++) px(c, x, 32, 0);                         /* the rim */
+    }
     char n[40];
     snprintf(n, sizeof(n), "%ld CHAT%s", s->working > 999 ? 999 : s->working, s->working == 1 ? "" : "S");
     const char *say = fault ? "GRRR!" : mood == DOG_NO_DATA ? "ON GUARD" : mood == DOG_SLEEPS ? "ALL QUIET" : mood == DOG_BARKS ? "COME HERE!" : mood == DOG_DONE ? "JOB DONE" : n;
     const char *more = fault ? fault : mood == DOG_BARKS ? s->waiting_name : mood == DOG_DONE ? s->done_name : mood == DOG_WORKS ? "BUSY" : mood == DOG_SLEEPS && s->next_at > (long)time(NULL) ? s->next_name : "";   /* the small font draws m and W like H */
     words(c, say, G15_TEXT_MED, mood == DOG_BARKS ? 118 : 158, 4, mood == DOG_BARKS ? 1 : 2);
     if (mood == DOG_BARKS && fmod(t, 0.7) < 0.45) solid(c, 78, 1, 81, 13);
-    words(c, more, G15_TEXT_MED, 158, 19, 2);
+    for (int i = 0; i < 6 && i < s->working && !fault; i++) paw(c, 155 - i * 9, 16);         /* a paw for each chat at work */
     /* the third line: the number or time that goes with the news */
-    char extra[32] = "";
+    char extra[40] = "";
     struct tm tm;
     time_t next = s->next_at;
     if (fault) snprintf(extra, sizeof(extra), "%s", value);
     else if (mood == DOG_BARKS) snprintf(extra, sizeof(extra), "%ld FOR YOU", s->waiting > 999 ? 999 : s->waiting);
     else if (mood == DOG_DONE) ago(extra, sizeof(extra), now - s->done_at);
-    else if (mood == DOG_WORKS && s->done_at && now >= s->done_at) { char a[16]; ago(a, sizeof(a), now - s->done_at); snprintf(extra, sizeof(extra), "DONE %s", a); }
-    else if (next > now && localtime_r(&next, &tm)) strftime(extra, sizeof(extra), "NEXT %H:%M", &tm);
-    else if (free_gb >= 0) snprintf(extra, sizeof(extra), "%ldG FREE", free_gb);          /* nothing else to tell: room on the drive */
+    else {                                                                    /* nothing urgent: he tells his news in turn, 4 s each */
+        static char title[5][20], text[5][40];
+        int k = 0;
+        #define NEWS(t, ...) do { snprintf(title[k], sizeof(title[k]), "%s", t); snprintf(text[k++], sizeof(text[0]), __VA_ARGS__); } while (0)
+        if (s->done_at && now >= s->done_at && s->done_name[0]) { char a[16]; ago(a, sizeof(a), now - s->done_at); NEWS(s->done_name, "DONE %s", a); }
+        if (next > now && localtime_r(&next, &tm)) { char a[16]; strftime(a, sizeof(a), "%H:%M", &tm); NEWS(s->next_name, "NEXT AT %s", a); }
+        if (g[0].v >= 0) { char a[12] = ""; if (g[3].v >= 0) snprintf(a, sizeof(a), " GPU %d\xB0", (int)g[3].v); NEWS("TEMPERATURE", "CPU %d\xB0%s", (int)g[0].v, a); }
+        if (free_gb >= 0) NEWS("FOOD BOWL", "%ldG FREE ON DISK", free_gb);
+        { char a[16]; up_text(a, sizeof(a)); NEWS("ON DUTY", "FOR %s", a); }
+        #undef NEWS
+        more = title[now / 4 % k]; snprintf(extra, sizeof(extra), "%s", text[now / 4 % k]);
+    }
+    words(c, more, G15_TEXT_MED, 158, 21, 2);
     words(c, extra, G15_TEXT_SMALL, 158, 30, 2);
 }
 
-static void face_snail(g15canvas *c, const status_t *s) {
+/* g: the reading he walks along, up to its limit; NULL = the next job, or the day when s has none */
+static void face_snail(g15canvas *c, const status_t *s, const gauge_t *g, const char *name) {
     long now = (long)time(NULL), ahead = s->next_at - now;
-    int set = s->next_at > 0 && ahead > -120, there = set && ahead <= 0;
+    const double part = g && g->v > 0 ? fmin(1, g->v / g->limit) : 0;
+    int set = !g && s->next_at > 0 && ahead > -120, there = g ? part >= 1 : set && ahead <= 0;
     long left = !set || there ? 0 : (ahead + 59) / 60;          /* minutes, a begun one counts */
-    double way = !set ? 0 : 1 - (left > 360 ? 360 : left) / 360.0, t = clock_s(), w = there ? 0 : sin(t * 4), x = floor(12 + way * 74) - 2;
+    const int party = set && !there && ahead <= 3600, turbo = set && !there && ahead <= 600;
+    time_t clock = now;
+    struct tm day = {0};
+    localtime_r(&clock, &day);
+    const double today = (day.tm_hour * 60 + day.tm_min) / 1440.0;                /* nothing set: he crawls through the day */
+    double way = g ? part : !set ? today : 1 - (left > 360 ? 360 : left) / 360.0, t = clock_s(), w = there ? 0 : sin(t * 4), x = floor(12 + way * 74) - 2;
     ellipse(c, x - 1, 26, 8, 8, 0, 1);
     for (double a = 0.3; a < 12; a += 0.3)                       /* the shell's spiral */
         stroke(c, x - 1 + cos(a + 0.3) * (a - 0.3) * 0.56, 26 + sin(a + 0.3) * (a - 0.3) * 0.56, x - 1 + cos(a + 0.6) * a * 0.56, 26 + sin(a + 0.6) * a * 0.56, 1.2, 0);
@@ -716,15 +725,45 @@ static void face_snail(g15canvas *c, const status_t *s) {
     LINE(c, 1, x + 10, 25, x + 9 + w * 0.4, 18); LINE(c, 1, x + 13, 25, x + 15 + w * 0.4, 19);
     ellipse(c, x + 9 + w * 0.4, 18, 1.2, 1.2, 0, 1); ellipse(c, x + 15 + w * 0.4, 19, 1.2, 1.2, 0, 1);
     for (int i = 3; i < x - 14; i += 5) block(c, i, 36, 2, 1);
+    if (turbo) for (int i = 0; i < 3; i++) stroke(c, x - 12, 29 + i * 2, x - 17 - fmod(t * 9 + i * 2, 5), 28 + i * 3, 1.6, 1);      /* ten minutes: rocket */
+    if (party || there) { POLY(c, x - 6, 19, x + 4, 19, x - 1, 11); ellipse(c, x - 1, 10.5, 1.4, 1.4, 0, 1); px(c, (int)x - 2, 16, 0); px(c, (int)x, 14, 0); }    /* an hour: the hat */
+    else if (!set && (day.tm_hour >= 22 || day.tm_hour < 6)) { ellipse(c, 94, 8, 5, 5, 0, 1); ellipse(c, 97, 6, 4.4, 4.4, 0, 0); px(c, 82, 4, 1); px(c, 86, 12, 1); }          /* the moon */
+    if (fmod(t, 7) < 2.5) {                                                       /* now and then he says something */
+        static const char *const calm[] = {"NO RUSH", "COMING", "YUM!", "STEADY"};
+        const char *say = there ? g ? "TOO MUCH!" : "I DID IT!" : turbo ? "TURBO!" : party ? "PARTY!" : calm[(int)(t / 7) % 4];
+        words(c, say, G15_TEXT_SMALL, x > 54 ? (int)x - 22 : (int)x + 19, 22, x > 54 ? 2 : 0);      /* beside him: above is the hat */
+    }
     block(c, (int)x + 16, 36, 103 - (int)x - 16, 1);
     block(c, 103, 15, 2, 22);                                    /* the flag */
     int f = (int)lround(sin(t * (there ? 10 : 3)) * 1.5);
     for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) if ((i + j) % 2 == 0) block(c, 105 + i * 3, 15 + j * 3 + (i > 1 ? f : 0), 3, 3);
-    if (!set) { words(c, "NOTHING SET", G15_TEXT_MED, 158, 2, 2); return; }
-    char v[16];
+    char v[32];
+    if (g) {
+        words(c, name, G15_TEXT_MED, 1, 2, 0);
+        if (g->v < 0) snprintf(v, sizeof(v), "--"); else snprintf(v, sizeof(v), "%d%s", (int)lround(g->v), *g->unit == '%' ? "%" : "");
+        const int degrees = g->v >= 0 && *g->unit != '%';                         /* the large letters have no degree sign */
+        words(c, v, G15_TEXT_LARGE, degrees ? 152 : 158, 16, 2);
+        if (degrees) words(c, g->unit, G15_TEXT_MED, 158, 15, 2);
+        snprintf(v, sizeof(v), "MAX %d%s", (int)g->limit, g->unit); words(c, v, G15_TEXT_MED, 158, 29, 2);
+        return;
+    }
+    if (!set) {
+        const int gone = day.tm_hour * 60 + day.tm_min, to_go = 1440 - gone, sat = (6 - day.tm_wday + 7) % 7;
+        words(c, "TODAY", G15_TEXT_MED, 1, 2, 0);
+        strftime(v, sizeof(v), "%H:%M", &day); words(c, v, G15_TEXT_MED, 158, 2, 2);
+        snprintf(v, sizeof(v), "%d%%", (int)(today * 100)); words(c, v, G15_TEXT_LARGE, 158, 16, 2);
+        switch (now / 5 % 4) {
+            case 0: snprintf(v, sizeof(v), to_go >= 60 ? "%dH LEFT" : "%d' LEFT", to_go >= 60 ? to_go / 60 : to_go); break;
+            case 1: strftime(v, sizeof(v), "WEEK %V", &day); break;
+            case 2: if (day.tm_wday == 0 || day.tm_wday == 6) snprintf(v, sizeof(v), "WEEKEND"); else snprintf(v, sizeof(v), sat == 1 ? "SAT: %d DAY" : "SAT: %dD", sat); break;
+            default: { char u[16]; up_text(u, sizeof(u)); snprintf(v, sizeof(v), "UP %s", u); }
+        }
+        words(c, v, G15_TEXT_MED, 158, 29, 2);
+        return;
+    }
     time_t at = s->next_at;
     struct tm tm;
-    words(c, s->next_name, G15_TEXT_MED, 1, 2, 0);
+    snprintf(v, sizeof(v), "NEXT: %s", s->next_name); words(c, v, G15_TEXT_MED, 1, 2, 0);
     if (localtime_r(&at, &tm)) { strftime(v, sizeof(v), "%H:%M", &tm); words(c, v, G15_TEXT_MED, 158, 2, 2); }
     if (there) { if (fmod(t, 0.8) < 0.5) words(c, "GO!", G15_TEXT_LARGE, 158, 20, 2); return; }
     long h = left / 60 > 99 ? 99 : left / 60;
@@ -734,7 +773,285 @@ static void face_snail(g15canvas *c, const status_t *s) {
     words(c, v, G15_TEXT_MED, 158, 29, 2);
 }
 
-static int animal(int screen, int face) { return (screen == 3 && face == 4) || (screen == 4 && face >= 5); }
+/* six thermometers, each with a face: glad while cool, flat when warm, crying out at its limit */
+typedef struct { const char *name; int temp, limit; } heat_t;
+static void face_heat(g15canvas *c, const heat_t h[6]) {
+    for (int i = 0; i < 6; i++) {
+        const int x = 4 + i * 26, fx = x + 15, known = h[i].temp >= 0, hot = h[i].temp >= h[i].limit;
+        const double k = !known ? 0 : fmax(0, fmin(1, (h[i].temp - 20.0) / (h[i].limit - 20)));
+        char s[8];
+        words(c, h[i].name, G15_TEXT_SMALL, x + 10, 0, 1);
+        block(c, x + 1, 7, 3, 1); block(c, x, 8, 1, 14); block(c, x + 4, 8, 1, 14);          /* the tube and its bulb */
+        ellipse(c, x + 2.5, 24, 4, 4, 0, 1);
+        block(c, x + 1, 22 - (int)lround(k * 13), 3, (int)lround(k * 13));
+        ellipse(c, fx, 17, 6, 6, 0, 1); ellipse(c, fx, 17, 5, 5, 0, 0);
+        if (known) {
+            block(c, fx - 3, 14, 1, hot ? 3 : 2); block(c, fx + 2, 14, 1, hot ? 3 : 2);
+            if (hot) { ellipse(c, fx, 20, 2, 1.6, 0, 1); }
+            else { block(c, fx - 2, 19, 4, 1); if (k < 0.7) { px(c, fx - 3, 18, 1); px(c, fx + 2, 18, 1); } }
+        }
+        if (known) snprintf(s, sizeof(s), "%d\xB0", h[i].temp); else snprintf(s, sizeof(s), "--");
+        words(c, s, G15_TEXT_MED, x + 11, 30, 1);
+        if (hot) solid(c, x - 2, 29, 25, 8);
+    }
+}
+static int fanpilot_temp(const char *name) {      /* by its short name, -1 = FanPilot does not run or has none */
+    fanpilot_load(0);
+    for (int i = 0; i < g_fp_count; i++) if (g_fp[i].has_value && !strcmp(g_fp[i].kind, "temp") && !strcmp(g_fp[i].shortl, name)) return (int)lround(g_fp[i].value);
+    return -1;
+}
+static void heat_now(g15canvas *c) {
+    static const char *const ssd[] = {"nvme", "drivetemp", NULL};
+    static hwmon_lookup_t disk = {ssd, NULL, "", "", 1, 0};
+    const gauge_t *g = gauges_now();
+    const heat_t h[6] = {{"CPU", (int)g[0].v, 95}, {"GPU", (int)g[3].v, 105}, {"VRAM", gpu_temp_c(2), 105}, {"SSD", hwmon_temp_c(&disk, 0), 80},
+                         {"VRM", fanpilot_temp("VRM"), 100}, {"CHIP", fanpilot_temp("PCH"), 90}};
+    face_heat(c, h);
+}
+
+/* Claude names its processes after its version ("2.1.358"): then the name comes from the command, without version folders */
+static void program_name(char *out, size_t len, const char *comm, char *cmd) {
+    snprintf(out, len, "%s", comm);
+    if (*comm < '0' || *comm > '9') return;
+    cmd[strcspn(cmd, " ")] = 0;
+    for (char *cut; *cmd; *cut = 0) {
+        cut = strrchr(cmd, '/');
+        const char *part = cut ? cut + 1 : cmd;
+        if (*part && (*part < '0' || *part > '9') && strcmp(part, "versions")) { snprintf(out, len, "%s", part); return; }
+        if (!cut) return;
+    }
+}
+
+/* who eats the PC: programs by name, all their processes together */
+typedef struct { char name[16]; double cpu, gb; } eater_t;
+static int eaters_read(eater_t *all, int max) {   /* cpu = percent of the whole PC since the last call */
+    static struct { int pid; unsigned long long ticks; } seen[2][8192];      /* shortcut: 8192 processes, the rest is not counted */
+    static int had, cur;
+    static double at;
+    const double now = clock_s(), secs = now - at;
+    const long hz = sysconf(_SC_CLK_TCK), cpus = sysconf(_SC_NPROCESSORS_ONLN), page = sysconf(_SC_PAGESIZE);
+    int n = 0, count = 0, j = 0;
+    DIR *d = opendir("/proc");
+    if (!d) return 0;
+    for (struct dirent *e; (e = readdir(d)) && count < 8192;) {       /* /proc lists them in rising order */
+        const int pid = atoi(e->d_name);
+        char path[64], line[512];
+        if (pid <= 0) continue;
+        snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        const size_t got = fread(line, 1, sizeof(line) - 1, f);
+        fclose(f); line[got] = 0;
+        char *a = strchr(line, '('), *b = strrchr(line, ')');
+        unsigned long long ut, st; long rss;
+        if (!a || !b || sscanf(b + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu %*d %*d %*d %*d %*d %*d %*u %*u %ld", &ut, &st, &rss) != 3) continue;
+        *b = 0;
+        seen[cur][count].pid = pid; seen[cur][count++].ticks = ut + st;
+        while (j < had && seen[!cur][j].pid < pid) j++;
+        const double used = j < had && seen[!cur][j].pid == pid && ut + st >= seen[!cur][j].ticks ? ut + st - seen[!cur][j].ticks : 0;
+        char name[16], cmd[256] = "";
+        if (a[1] >= '0' && a[1] <= '9') {
+            snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
+            if ((f = fopen(path, "r"))) { cmd[fread(cmd, 1, sizeof(cmd) - 1, f)] = 0; fclose(f); }
+        }
+        program_name(name, sizeof(name), a + 1, cmd);
+        int k = 0;
+        while (k < n && strcmp(all[k].name, name)) k++;
+        if (k == max) continue;
+        if (k == n) { memcpy(all[n].name, name, sizeof(name)); all[n].cpu = all[n].gb = 0; n++; }
+        all[k].cpu += at > 0 && secs > 0 ? 100.0 * used / hz / cpus / secs : 0;
+        all[k].gb += rss * (double)page / 1073741824.0;
+    }
+    closedir(d);
+    had = count; cur = !cur; at = now;
+    return n;
+}
+/* a round mouth walks from x0 along its row of dots as far as part (0..1) goes */
+static void muncher(g15canvas *c, int x0, int w, double y, double part, double t) {
+    const double x = x0 + 4 + (w - 8) * fmax(0, fmin(1, part)), gape = fabs(sin(t * 6)) * 3.5;
+    for (int i = x0; i < x0 + w; i += 4) if (i > x + 5) px(c, i, (int)y, 1);
+    block(c, x0, (int)y, (int)(x - x0), 1);
+    ellipse(c, x, y, 4, 4, 0, 1);
+    for (int k = 0; k <= 4; k++) for (int q = (int)-gape; q <= (int)gape; q++) if (abs(q) * 4 <= k * gape) px(c, (int)x + k, (int)y + q, 0);
+}
+static void face_eaters(g15canvas *c, const eater_t top[3], int memory, double whole) {     /* whole: what a full row stands for */
+    const double t = clock_s();
+    words(c, memory ? "WHO EATS MEMORY" : "WHO EATS THE CPU", G15_TEXT_MED, 1, 0, 0);
+    for (int i = 0; i < 3; i++) {
+        const double v = memory ? top[i].gb : top[i].cpu;
+        char s[20];
+        if (!top[i].name[0]) continue;
+        snprintf(s, sizeof(s), "%s", top[i].name); truncate_builtin_text(s, G15_TEXT_MED, 72);
+        words(c, s, G15_TEXT_MED, 1, 11 + i * 9, 0);
+        muncher(c, 76, 52, 14 + i * 9, v / whole, t + i);
+        if (memory) snprintf(s, sizeof(s), "%.1fG", v); else snprintf(s, sizeof(s), v < 9.95 ? "%.1f%%" : "%.0f%%", v);
+        words(c, s, G15_TEXT_MED, 159, 11 + i * 9, 2);
+    }
+}
+static void eaters_now(g15canvas *c) {
+    static eater_t all[512], top[2][3];
+    static double at;
+    const double now = clock_s();
+    if (!at) { eaters_read(all, 512); usleep(200000); }                       /* the first look needs two readings */
+    if (!at || now - at >= 2) {
+        at = now;
+        const int n = eaters_read(all, 512);
+        memset(top, 0, sizeof(top));
+        for (int m = 0; m < 2; m++) for (int k = 0; k < 3; k++) {
+            int best = -1;
+            for (int i = 0; i < n; i++) {
+                int taken = 0;
+                for (int q = 0; q < k; q++) taken |= !strcmp(top[m][q].name, all[i].name);
+                if (!taken && (best < 0 || (m ? all[i].gb > all[best].gb : all[i].cpu > all[best].cpu))) best = i;
+            }
+            if (best >= 0) top[m][k] = all[best];
+        }
+    }
+    const int memory = time(NULL) / 8 % 2;
+    const double most = memory ? top[1][0].gb : top[0][0].cpu;
+    face_eaters(c, top[memory], memory, fmax(memory ? 1 : 10, most));          /* the biggest eater fills its row */
+}
+
+/* three aquariums: the water is what is in use, a fish swims in it, a boat rides on top */
+static void face_tanks(g15canvas *c, const double used[3], const double all[3], const double limit[3]) {     /* GB; all 0 = unknown */
+    static const char *const name[3] = {"RAM", "VRAM", "DISK"};
+    const double t = clock_s();
+    for (int i = 0; i < 3; i++) {
+        const int x = 1 + i * 54, w = 50, bottom = 21;
+        const double k = all[i] > 0 ? fmax(0, fmin(1, used[i] / all[i])) : 0, level = bottom - 1 - k * 15;
+        char s[24];
+        block(c, x, 4, 1, bottom - 3); block(c, x + w - 1, 4, 1, bottom - 3); block(c, x, bottom, w, 1);
+        if (all[i] > 0) {
+            for (int q = 1; q < w - 1; q++) {
+                const int top = (int)lround(level + sin(q * 0.35 + t * 2 + i) * 0.8);
+                for (int y = top < 4 ? 4 : top; y < bottom; y++) if (y == top || (q + y) % 2 == 0) px(c, x + q, y, 1);
+            }
+            const double bx = x + 14 + i * 6 + sin(t * 0.3 + i) * 5, by = level + sin(t * 2 + i) * 0.6;     /* the boat */
+            POLY(c, bx - 5, by - 2, bx + 5, by - 2, bx + 3, by + 1, bx - 3, by + 1); POLY(c, bx, by - 7, bx + 4, by - 3, bx, by - 3);
+            if (k > 0.45) {                                                                                   /* the fish, in clear water */
+                const double fx = x + 25 + sin(t * 0.5 + i * 2) * 15, fy = bottom - 4, dir = cos(t * 0.5 + i * 2) < 0 ? -1 : 1;
+                ellipse(c, fx, fy, 7, 3.6, 0, 0); ellipse(c, fx, fy, 3.5, 1.9, 0, 1); POLY(c, fx - dir * 3, fy, fx - dir * 6, fy - 2.5, fx - dir * 6, fy + 2.5);
+            }
+        }
+        if (all[i] > 0) snprintf(s, sizeof(s), "%s %d%%", name[i], (int)lround(k * 100)); else snprintf(s, sizeof(s), "%s --", name[i]);
+        words(c, s, G15_TEXT_SMALL, x + w / 2, 23, 1);
+        if (all[i] > 0) { snprintf(s, sizeof(s), "%.0fG FREE", all[i] - used[i]); words(c, s, measure_builtin_text_width(s, G15_TEXT_MED) <= w ? G15_TEXT_MED : G15_TEXT_SMALL, x + w / 2, 30, 1); }
+        if (all[i] > 0 && k * 100 >= limit[i]) solid(c, x, 29, w, 8);
+    }
+}
+static void tanks_now(g15canvas *c) {
+    const double GB = 1073741824.0;
+    long ram, ram_all; unsigned long long v, v_all; struct statvfs d;
+    get_ram_kb(&ram, &ram_all); get_vram_bytes(&v, &v_all);
+    const int ok = !statvfs("/", &d);
+    const double used[3] = {ram / 1048576.0, v / GB, ok ? (d.f_blocks - d.f_bavail) * (double)d.f_frsize / GB : 0};
+    const double all[3] = {ram_all / 1048576.0, v_all / GB, ok ? d.f_blocks * (double)d.f_frsize / GB : 0}, limit[3] = {92, 95, 92};
+    face_tanks(c, used, all, limit);
+}
+
+/* the city: every processor thread is a house, the harder it works the taller it stands; a plane flies over it */
+#define CORES 64
+static void cloud(g15canvas *c, double x, double y) { ellipse(c, x - 4, y + 1, 4, 2.6, 0, 1); ellipse(c, x + 4, y + 1, 4, 2.4, 0, 1); ellipse(c, x, y - 1, 4.5, 3.4, 0, 1); }
+/* the processor's weather: calm = sun (at night the moon), busy = clouds, hard at work = a thunderstorm */
+static void sky(g15canvas *c, double load, int hour, double t) {
+    if (load >= 70) {
+        cloud(c, 72, 4); cloud(c, 81, 4); cloud(c, 90, 4);
+        for (int i = 0; i < 7; i++) { double y = 8 + fmod(t * 14 + i * 2.7, 5); LINE(c, 1, 67 + i * 5, y, 66 + i * 5, y + 1.5); }
+        if (fmod(t, 2) < 0.4) { stroke(c, 105, 1, 101, 7, 1.6, 1); stroke(c, 101, 7, 106, 7, 1.6, 1); stroke(c, 106, 7, 102, 13, 1.6, 1); }
+    } else if (load >= 30) {
+        for (int i = 0; i < 3; i++) cloud(c, 58 + fmod(t * (1 + load / 20) + i * 21, 63), 4 + i % 2 * 4);
+    } else if (hour >= 22 || hour < 6) {
+        ellipse(c, 81, 6, 5, 5, 0, 1); ellipse(c, 84, 4, 4.4, 4.4, 0, 0); px(c, 64, 3, 1); px(c, 98, 9, 1); px(c, 108, 2, 1);
+    } else {
+        ellipse(c, 81, 6, 3.4, 3.4, 0, 1);
+        for (int i = 0; i < 8; i++) { double a = i * M_PI / 4 + t * 0.3; LINE(c, 1, 81 + cos(a) * 5, 6 + sin(a) * 5, 81 + cos(a) * 7, 6 + sin(a) * 7); }
+    }
+}
+static void face_city(g15canvas *c, const double *load, int n, double whole, int temp, int hour) {
+    const double t = clock_s();
+    const int w = 156 / (n < 1 ? 1 : n), left = (160 - w * n) / 2;
+    for (int i = 0; i < n; i++) {
+        const int x = left + i * w, h = 3 + (int)lround(fmax(0, fmin(100, load[i])) * 0.17), wide = w > 3 ? w - 1 : w;
+        block(c, x, 36 - h, wide, h);
+        for (int y = 36 - h + 2; y < 35; y += 3) for (int q = 1; q < wide - 1; q += 2) if ((q * 7 + y * 5 + i * 3) % 4) px(c, x + q, y, 0);     /* lit windows */
+        if (load[i] >= 90 && fmod(t, 1) < 0.5) block(c, x + wide / 2, 36 - h - 2, 1, 2);      /* a warning light on the roof */
+    }
+    block(c, 0, 36, 160, 1);
+    char s[32];
+    snprintf(s, sizeof(s), "CPU %d%%", (int)lround(whole)); words(c, s, G15_TEXT_MED, 1, 0, 0);
+    if (temp >= 0) { snprintf(s, sizeof(s), "%d\xB0", temp); words(c, s, G15_TEXT_MED, 159, 0, 2); }
+    sky(c, whole, hour, t);
+}
+static int cores_read(double *load) {
+    static unsigned long long was[CORES][2];
+    FILE *f = fopen("/proc/stat", "r");
+    char line[256]; int k = 0;
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f) && k < CORES) {
+        unsigned long long u, ni, sy, id, io, ir, so, st;
+        if (strncmp(line, "cpu", 3) || line[3] == ' ' || sscanf(line, "cpu%*d %llu %llu %llu %llu %llu %llu %llu %llu", &u, &ni, &sy, &id, &io, &ir, &so, &st) != 8) continue;
+        const unsigned long long idle = id + io, sum = u + ni + sy + idle + ir + so + st;
+        if (sum > was[k][1] && idle >= was[k][0]) load[k] = 100 - 100.0 * (idle - was[k][0]) / (sum - was[k][1]);
+        was[k][0] = idle; was[k][1] = sum; k++;
+    }
+    fclose(f);
+    return k;
+}
+static void city_now(g15canvas *c) {
+    static double load[CORES], at;
+    static int n;
+    if (!at) { cores_read(load); usleep(100000); }                            /* the first look needs two readings */
+    if (!at || clock_s() - at >= 1) { n = cores_read(load); at = clock_s(); }
+    const time_t now = time(NULL);
+    face_city(c, load, n, g_cpu_pct, get_cpu_temp_c(), localtime(&now)->tm_hour);
+}
+
+/* ---- L1: the captain. One number, key * 10 + face: what matters most right now ---- */
+static double g_busy;                       /* the harder working of CPU and GPU, smoothed over some ten seconds */
+static time_t g_playing_at;                 /* when a player was last seen playing (mono_now) */
+static int snail_read(void) {
+    char path[256];
+    snprintf(path, sizeof(path), "%.*ssnail", (int)(strlen(faces_path()) - 5), faces_path());
+    FILE *in = fopen(path, "r");
+    int v = 0;
+    if (in && fscanf(in, "%d", &v) != 1) v = 0;
+    if (in) fclose(in);
+    return v >= 0 && v < SNAIL_COUNT ? v : 0;
+}
+static int captain_pick(int fault, const status_t *s, int playing, double busy, long now) {
+    if (fault || s->waiting > 0 || dog_mood(s, now) == DOG_DONE) return 53;                   /* the dog has something to say */
+    if (s->next_at > 0 && s->next_at - now <= 600 && s->next_at - now > -120) return 54;      /* the snail: ten minutes to go */
+    if (playing) return 27;
+    return busy >= 70 ? 44 : 33;                                                              /* who eats the PC; else the Airbus clock */
+}
+/* a problem calls the dog for two minutes, then 20 s every ten: a full disk can last for days. Gone for ten minutes, it counts as new. */
+static int fault_calls(int which, time_t now) {
+    static time_t since[7], last[7];                     /* the six gauges and the drive, as worst() numbers them */
+    if (which < 0) return 0;
+    if (!since[which] || now - last[which] > 600) since[which] = now;
+    last[which] = now;
+    return now - since[which] < 120 || (now - since[which]) % 600 < 20;
+}
+static int captain(void) {                  /* holds a picture for 8 s, only the dog may interrupt */
+    static int shown;
+    static time_t since;
+    const time_t now = mono_now();
+    status_t s = *status_now();
+    if (snail_read() != 1) s.next_at = 0;                                   /* he walks to something else: no call before a job */
+    const int pick = captain_pick(fault_calls(worst(gauges_now(), get_disk_percent("/")), now), &s, g_playing_at && now - g_playing_at < 12, g_busy, (long)time(NULL));
+    if (pick != shown && (!shown || pick == 53 || now - since >= 8)) { shown = pick; since = now; }
+    return shown;
+}
+/* the tour: every ready-made screen in turn, 10 s each */
+static int tour(long now) {
+    int all = 0;
+    for (int i = 0; i < 4; i++) all += FACE_COUNT[i] - 1;
+    int at = (int)(now / 10 % all);
+    for (int i = 0; ; at -= FACE_COUNT[i++] - 1) if (at < FACE_COUNT[i] - 1) return (i + 2) * 10 + at + 1;
+}
+
+static int lively(int screen, int face) { return (screen == 5 && face) || (screen == 4 && face >= 3 && face <= 6); }     /* moves by itself */
+static int player(int screen, int face) { return screen == 2 && (face == 7 || face == 8); }      /* shows the song, not the sound */
 
 static void hamster_now(g15canvas *c) {
     unsigned long long used, total;
@@ -754,7 +1071,18 @@ static void dog_now(g15canvas *c) {
     char value[24] = "";
     if (w == 6) snprintf(value, sizeof(value), "%ldG FREE", free_gb);
     else if (w >= 0) snprintf(value, sizeof(value), "%d%s", (int)lround(g[w].v), g[w].unit);
-    face_dog(c, s, fault_words(g, w), value, free_gb);
+    face_dog(c, s, fault_words(g, w), value, free_gb, g);
+}
+
+static void snail_now(g15canvas *c, int pick) {
+    static const char *const name[SNAIL_COUNT] = {"", "", "CPU TEMPERATURE", "CPU LOAD", "RAM IN USE", "GPU TEMPERATURE", "GPU LOAD", "VRAM IN USE", "DISK IN USE"};
+    status_t s = *status_now();
+    if (pick != 1) s.next_at = 0;
+    if (pick < 2) { face_snail(c, &s, NULL, ""); return; }
+    gauge_t g = {"", "%", get_disk_percent("/"), 92, ""};
+    if (pick < 8) g = gauges_now()[pick - 2];
+    if (g.limit > 100 && !strcmp(g.unit, "%")) g.limit = 100;              /* a load never warns: its way ends at 100 */
+    face_snail(c, &s, &g, name[pick]);
 }
 
 static void draw_face(g15canvas *c, int screen, int face) {
@@ -767,18 +1095,23 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 24: face_deck(c); break;
         case 25: face_speakers(c); break;
         case 26: face_peaks(c); break;
+        case 27: face_song(c); break;
+        case 28: face_tape(c); break;
+        case 29: { visualizer_t bars = {16, 2, 134, 35}; draw_visualizer_element(c, &bars); break; }
         case 31: face_big_clock(c, t); break;
         case 32: face_watch(c, t); break;
         case 33: face_airbus_clock(c, t); break;
-        case 34: face_snail(c, status_now()); break;
-        case 41: face_dials(c); break;
-        case 42: face_graph(c, "CPU", g_hist_cpu, get_cpu_temp_c()); break;
-        case 43: { int t = gpu_temp_c(1); face_graph(c, "GPU", g_hist_gpu, t < 0 ? gpu_temp_c(0) : t); break; }
-        case 44: face_cockpit(c); break;
-        case 45: face_wheels(c, gauges_now()); break;
-        case 46: hamster_now(c); break;
-        case 47: dog_now(c); break;
-        case 51: face_song(c); break;
-        case 52: face_tape(c); break;
+        case 34: draw_clock_screen(c); break;
+        case 41: draw_home(c); break;
+        case 42: face_cockpit(c); break;
+        case 43: heat_now(c); break;
+        case 44: eaters_now(c); break;
+        case 45: tanks_now(c); break;
+        case 46: city_now(c); break;
+        case 47: draw_stats_screen(c); break;
+        case 51: face_wheels(c, gauges_now()); break;
+        case 52: hamster_now(c); break;
+        case 53: dog_now(c); break;
+        case 54: snail_now(c, snail_read()); break;
     }
 }

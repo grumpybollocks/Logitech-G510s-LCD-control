@@ -6,12 +6,12 @@ for the L2-L5 buttons on the keyboard, or pick a ready-made face. Here's the who
 ## The basics
 
 1. **Pick a screen** — click L1, L2, L3, L4, or L5 at the top.
-   - **L1 is the main key, not editable.** From any screen it goes to the
-     home screen; pressed again it shows the stats, then the clock. Pick
-     one of the three in the list to look at it here or to show it on the
-     keyboard; the Add/Import controls are off for L1.
+   - **L1 is the captain, not editable.** It shows what matters right now;
+     pressed again it tours every ready-made screen. Pick either in the list
+     to look at it here or to show it on the keyboard; the Add/Import
+     controls are off for L1.
    - **L2-L5 are yours.** Add whatever you want to these. An empty
-     screen just shows blank — nothing to clear out first.
+     screen is passed over on the keyboard.
 
 2. **Add a sensor** — pick one (CPU %, RAM, GPU temp, whatever) from
    the first dropdown, pick **Number** (just shows the value) or
@@ -50,13 +50,13 @@ resize, add, remove) saves itself instantly.
 
 ## Ready-made faces
 
-Each of L2-L5 also has built-in faces (clocks, needles, graphs, a cassette, an
-Airbus cockpit; [pictures in the README](README.md#every-screen-in-pictures)).
+Each of L2-L5 also has built-in faces: L2 sound and music, L3 clocks, L4 data, L5 animals
+([pictures in the README](README.md#every-screen-in-pictures)).
 
 - **In the app:** pick the key, then the face in the list beside the keys, then
-  **Show on keyboard**.
+  **Show on keyboard**. For the snail on L5 a second list appears: what he shows.
 - **On the keyboard:** press the same L key again for its next face. After the
-  last one your own screen comes back.
+  last one your own screen comes back, if there is anything on it.
 
 A face can't be edited, and picking one leaves your own screen as it is: choose
 **My own screen** in the same list to go on editing.

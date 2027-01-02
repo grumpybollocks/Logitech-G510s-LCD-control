@@ -170,6 +170,17 @@ int main(void) {
         put(media_skip_path(), "99999999999\n");   /* nonsense / from an earlier boot */
         media_skip_load();
         CHECK(g_media_skip_until == 0, "a back-off further out than 30 s is ignored");
+        char fake[400]; int said[3];
+        static const char *const is[3] = {"Playing", "Paused", ""};
+        snprintf(fake, sizeof fake, "%s/playerctl", bin);
+        unlink(media_skip_path());
+        for (int k = 0; k < 3; k++) {     /* a live stream: no length, so no time that moves; the last one: no player at all */
+            char text[200];
+            snprintf(text, sizeof text, *is[k] ? "#!/bin/sh\nprintf 'radio\\037%s\\037Jazz FM\\037\\0370\\0370\\n'\n" : "#!/bin/sh\nexit 1%s\n", is[k]);
+            put(fake, text); g_media_skip_until = 0; update_media_info(); said[k] = g_media_playing;
+            if (k == 0) CHECK(!strcmp(g_media_elapsed, "LIVE") && !strcmp(g_media_title, "Jazz FM"), "a live stream shows LIVE ('%s', '%s')", g_media_title, g_media_elapsed);
+        }
+        CHECK(said[0] == 1 && !said[1] && !said[2], "it counts as playing; paused or no player does not (%d %d %d)", said[0], said[1], said[2]);
         unlink(media_skip_path());
     }
 
