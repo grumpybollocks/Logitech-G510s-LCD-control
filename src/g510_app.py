@@ -358,15 +358,17 @@ def read_faces():
         faces = [int(x) for x in (DATA_DIR / "faces").read_text().split()]
     except (OSError, ValueError):
         faces = []
-    return faces if len(faces) == 4 else [0, 0, 0, 0]
+    if len(faces) != 4:
+        return [0, 0, 0, 0]
+    return [f if 0 <= f <= len(FACE_NAMES[f"L{n}"]) else 0 for n, f in enumerate(faces, 2)]   # a number the key no longer has: as the keyboard reads it
 
 # the built-in faces behind each key, in the order of faces.h (draw_face); the count must match FACE_COUNT in faces_state.h
 FACE_NAMES = {
     "L1": ["Home", "Stats", "Clock"],
-    "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks"],
-    "L3": ["Big clock", "Watch", "Airbus clock", "Snail: next up"],
-    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit", "Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats"],
-    "L5": ["Song in large", "Cassette"],
+    "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks", "Song in large", "Cassette"],
+    "L3": ["Big clock", "Watch", "Airbus clock"],
+    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit"],
+    "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: next up"],
 }
 
 # L1 has no screen of your own: its three screens and their numbers in the state file, in the order of the key (faces_state.h)

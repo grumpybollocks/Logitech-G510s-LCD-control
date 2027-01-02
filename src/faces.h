@@ -1,4 +1,4 @@
-/* The built-in faces behind the keys (press the key again): L1 home, L2 sound, L3 time, L4 the PC, L5 music.
+/* The built-in faces behind the keys (press the key again): L1 home, L2 sound and music, L3 clocks, L4 data, L5 animals.
    Included by g510_lcd_stats.c after its sensors, text helpers and the visualizer. */
 #include "faces_state.h"
 
@@ -196,7 +196,7 @@ static void face_peaks(g15canvas *c) {      /* bars with marks that hang and fal
     }
 }
 
-/* ---- L5: music ---- */
+/* ---- L2: music ---- */
 static double song_part(void) {             /* 0..1 of the song, -1 = not known (live) */
     int a, b, x, y;
     if (sscanf(g_media_elapsed, "%d:%d/%d:%d", &a, &b, &x, &y) != 4 || x * 60 + y <= 0) return -1;
@@ -448,7 +448,7 @@ static void draw_home(g15canvas *c) {
     draw_home_with(c, localtime(&now), gauges_now(), get_disk_percent("/"));
 }
 
-/* ---- animals: L4 wheels, hamster, guard dog; L3 snail ----
+/* ---- L5: animals ----
    Shapes are filled by the middle of each dot; on = 0 cuts a black part out of a figure. */
 static void ellipse(g15canvas *c, double cx, double cy, double a, double b, double turn, int on) {
     double r = a > b ? a : b, co = cos(turn), si = sin(turn);
@@ -734,7 +734,8 @@ static void face_snail(g15canvas *c, const status_t *s) {
     words(c, v, G15_TEXT_MED, 158, 29, 2);
 }
 
-static int animal(int screen, int face) { return (screen == 3 && face == 4) || (screen == 4 && face >= 5); }
+static int animal(int screen, int face) { return screen == 5 && face; }
+static int player(int screen, int face) { return screen == 2 && face >= 7; }      /* shows the song, not the sound */
 
 static void hamster_now(g15canvas *c) {
     unsigned long long used, total;
@@ -767,18 +768,18 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 24: face_deck(c); break;
         case 25: face_speakers(c); break;
         case 26: face_peaks(c); break;
+        case 27: face_song(c); break;
+        case 28: face_tape(c); break;
         case 31: face_big_clock(c, t); break;
         case 32: face_watch(c, t); break;
         case 33: face_airbus_clock(c, t); break;
-        case 34: face_snail(c, status_now()); break;
         case 41: face_dials(c); break;
         case 42: face_graph(c, "CPU", g_hist_cpu, get_cpu_temp_c()); break;
         case 43: { int t = gpu_temp_c(1); face_graph(c, "GPU", g_hist_gpu, t < 0 ? gpu_temp_c(0) : t); break; }
         case 44: face_cockpit(c); break;
-        case 45: face_wheels(c, gauges_now()); break;
-        case 46: hamster_now(c); break;
-        case 47: dog_now(c); break;
-        case 51: face_song(c); break;
-        case 52: face_tape(c); break;
+        case 51: face_wheels(c, gauges_now()); break;
+        case 52: hamster_now(c); break;
+        case 53: dog_now(c); break;
+        case 54: face_snail(c, status_now()); break;
     }
 }

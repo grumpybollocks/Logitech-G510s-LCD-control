@@ -58,13 +58,16 @@ OLD = {"L1": ["Home", "Stats", "Clock"],
        "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks"],
        "L3": ["Big clock", "Watch", "Airbus clock"],
        "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit"],
-       "L5": ["Song in large", "Cassette"]}
+       "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: next up"]}   # 2 Jan 2027: one theme a key, L5 was music
 check(all(g.FACE_NAMES[k][:len(v)] == v for k, v in OLD.items()), "every old face number still means the old face")
 head = open(os.path.join(root, "faces_state.h")).read()
 l1 = [int(x) for x in re.search(r"L1_SCREENS\[3\] = \{([^}]*)\}", head)[1].replace("HOME_SCREEN", re.search(r"HOME_SCREEN (\d+)", head)[1]).split(",")]
 check(g.L1_SCREENS == l1 and len(g.FACE_NAMES["L1"]) == len(l1), f"and every screen of L1 in the order of the key ({l1})")
 drawn = {int(x) for x in re.findall(r"case (\d\d):", open(os.path.join(root, "faces.h")).read())}
 check(drawn == {n * 10 + f for n in range(2, 6) for f in range(1, counts[n - 2])}, "each of them is really drawn, none is left over")
+(g.DATA_DIR / "faces").write_text("1 3 6 9\n")
+check(g.read_faces() == [1, 3, 0, 0], "a number the key no longer has: your own screen, as on the keyboard")
+(g.DATA_DIR / "faces").unlink()
 t.select_screen("L4")
 check(t.face_combo.count() == counts[2] and t.add_btn.isEnabled(), "L4 offers your own screen and its faces")
 t.face_combo.activated.emit(4)

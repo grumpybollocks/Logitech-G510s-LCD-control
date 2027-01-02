@@ -139,13 +139,13 @@ int main(int argc, char **argv) {
     /* nothing that must be read stands in the rows a low seat hides (below row 36); the cassette's frame may */
     {
         snprintf(g_media_title, sizeof(g_media_title), "Midnight City"); snprintf(g_media_artist, sizeof(g_media_artist), "M83"); snprintf(g_media_elapsed, sizeof(g_media_elapsed), "1:40/4:04");
-        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {5, 1, 0}, {5, 2, 70}, {3, 4, 0}, {4, 5, 0}, {4, 6, 0}, {4, 7, 0}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
+        static const int seen_low[][3] = {{2, 2, 0}, {2, 3, 0}, {3, 1, 0}, {4, 1, 0}, {2, 7, 0}, {2, 8, 70}, {5, 1, 0}, {5, 2, 0}, {5, 3, 0}, {5, 4, 0}, {0, 0, 0}};     /* key, face, from column; 0 0 = stats */
         for (int n = 0; n < 11; n++) {
             int low_ink = 0;
             g15r_clearScreen(&c, G15_COLOR_WHITE);
             if (seen_low[n][0]) draw_face(&c, seen_low[n][0], seen_low[n][1]); else draw_stats_screen(&c);
             for (int x = seen_low[n][2]; x < 160; x++) for (int y = 37; y < 43; y++) low_ink += g15r_getPixel(&c, x, y) != 0;
-            CHECK(!low_ink, "L%d face %d: nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
+            CHECK(!low_ink && lit(&c) > 20, "L%d face %d: drawn, nothing in the hidden rows (%d dots)", seen_low[n][0], seen_low[n][1], low_ink);
         }
     }
     /* the load graphs of a quiet PC: the line itself must be readable, not just the words above it */

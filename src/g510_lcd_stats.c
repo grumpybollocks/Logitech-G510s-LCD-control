@@ -2808,14 +2808,14 @@ int main(int argc, char **argv) {
            the LCD shows. Now media only when this screen shows it, and
            CPU% from two samples 50 ms apart only when it's displayed. */
         load_custom_screens();
-        if ((screen == 0 || screen == HOME_SCREEN || (screen == 4 && face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
+        if ((screen == 0 || screen == HOME_SCREEN || (screen == 4 && face) || animal(screen, face) || screen_uses(screen, "CPU_PCT")) && !read_published_cpu()) {
             /* live service not running: two samples of our own, 50 ms apart */
             update_cpu_percent();
             usleep(50000);
             update_cpu_percent();
         }
         update_net_speed();
-        if (face ? screen == 5 : screen_uses(screen, "MEDIA_")) update_media_info();
+        if (face ? player(screen, face) : screen_uses(screen, "MEDIA_")) update_media_info();
         viz_set_preview_placeholder();
         if (screen == 1) draw_clock_screen(&canvas);
         else if (screen == HOME_SCREEN) draw_home(&canvas);
@@ -2873,8 +2873,8 @@ int main(int argc, char **argv) {
         custom_screen_t *cur_cs = (screen >= 2 && screen <= 5) ? &custom_screens[screen - 2] : NULL;
         int faces[4], face = 0;
         if (cur_cs) { faces_read(faces); face = faces[screen - 2]; }
-        int need_viz = face ? screen == 2 : cur_cs && cur_cs->visualizer_count > 0;
-        int need_media = face && screen == 5;
+        int need_viz = face ? screen == 2 && !player(screen, face) : cur_cs && cur_cs->visualizer_count > 0;
+        int need_media = player(screen, face);
         if (cur_cs && !face) {
             for (int i = 0; i < cur_cs->count; i++) {
                 if (strncmp(cur_cs->elements[i].sensor, "MEDIA_", 6) == 0) { need_media = 1; break; }
