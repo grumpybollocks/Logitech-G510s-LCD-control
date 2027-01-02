@@ -13,12 +13,12 @@ half-broken, so this talks to the keyboard directly.
 
 *Keyboard page: the live LCD (here the Airbus cockpit), the backlight, the macros in the current profile and the background services.*
 
-![G510s Control: LCD Screens page, editing L5 with the live visualizer](docs/screenshots/g510s-control-screens.png)
+![G510s Control: LCD Screens page, editing your own music screen on L2](docs/screenshots/g510s-control-screens.png)
 
 *LCD Screens page, your own screen: drag things around on the live preview, add
 sensors, images, text or a visualizer, and send the screen to the keyboard.*
 
-![G510s Control: LCD Screens page, the Airbus cockpit picked for L4](docs/screenshots/g510s-control-faces.png)
+![G510s Control: LCD Screens page, the thermometers picked for L4](docs/screenshots/g510s-control-faces.png)
 
 *The same page with a ready-made face: choose the key, choose the face, see it
 live, **Show on keyboard**.*

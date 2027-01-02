@@ -1020,8 +1020,6 @@ class KeyboardTab(QWidget):
 
         self.lcd_mirror_timer = QTimer(self)
         self.lcd_mirror_timer.timeout.connect(self.refresh_lcd_mirror)
-        self.lcd_mirror_timer.start(2000)
-        self.refresh_lcd_mirror()  # don't wait 2s for the first frame
 
     def on_pick_color(self):
         """The full colour picker: chooses a colour, same as a preset
@@ -1075,9 +1073,8 @@ class KeyboardTab(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self.lcd_mirror_timer.isActive():
-            self.lcd_mirror_timer.start(2000)
-            self.refresh_lcd_mirror()
+        self.lcd_mirror_timer.start(2000)
+        self.refresh_lcd_mirror()   # at once, also the very first time
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -2197,6 +2194,7 @@ class CustomScreensTab(QWidget):
             self.screen_buttons[key] = btn
         self.face_combo = QComboBox()
         self.face_combo.setToolTip("What this key shows: your own screen, which you edit here, or one of the built-in faces")
+        self.face_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)   # the names differ per key; the first fill cut the longer ones
         self.face_combo.activated.connect(lambda i: self.select_screen(self.current_screen, i))
         screen_row.addWidget(self.face_combo)
         self.snail_combo = QComboBox()
