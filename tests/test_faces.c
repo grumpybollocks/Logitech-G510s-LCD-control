@@ -205,6 +205,32 @@ int main(int argc, char **argv) {
             for (int x = 100; x < 160; x++) for (int y = 0; y < 12; y++) *(n ? &hot : &calm) += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
         }
         CHECK(!calm && hot, "hamster: 104 degrees is calm, 105 is hot, as at home (%d, %d)", calm, hot);
+        int same = 0, over = 0, low_rows = 0;
+        static g15canvas way[SNAIL_COUNT];
+        for (int n = 0; n < SNAIL_COUNT; n++) {
+            g15r_initCanvas(&way[n]); g15r_clearScreen(&way[n], G15_COLOR_WHITE); snail_now(&way[n], n);
+            for (int k = 1; k < n; k++) same += !memcmp(way[k].buffer, way[n].buffer, G15_BUFFER_LEN);
+            for (int x = 0; x < 160; x++) for (int y = 37; y < 43; y++) low_rows += g15r_getPixel(&way[n], x, y) != 0;
+        }
+        CHECK(!same && !low_rows, "snail: every pick is drawn and looks its own, nothing hidden (%d, %d)", same, low_rows);
+        status_t none = {.ok = 1}; gauge_t full = {"", "%", 92, 92, ""};
+        g15r_clearScreen(&a, G15_COLOR_WHITE); face_snail(&a, &none, &full, ""); full.v = 91; g15r_clearScreen(&b, G15_COLOR_WHITE); face_snail(&b, &none, &full, "");
+        for (int x = 70; x < 100; x++) for (int y = 9; y < 17; y++) over += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
+        CHECK(over > 5, "snail: at the limit he has arrived, one below not yet (%d)", over);
+        char keep[300]; snprintf(keep, sizeof(keep), "%.*ssnail", (int)(strlen(faces_path()) - 5), faces_path());
+        static const char *const text[] = {"8", "9", "-1", "junk", ""}; int bad = 0;
+        for (int n = 0; n < 5; n++) { FILE *o = fopen(keep, "w"); if (!o) { bad++; break; } fputs(text[n], o); fclose(o); bad += snail_read() != (n ? 0 : 8); }
+        unlink(keep); CHECK(!bad && snail_read() == 0, "snail: a missing or odd pick means the day");
+        int light[3], skies[3] = {0};
+        static g15canvas sk[3]; static const double how[3] = {3, 50, 88};
+        for (int n = 0; n < 3; n++) {
+            light[n] = 0; g15r_clearScreen(&a, G15_COLOR_WHITE); face_hamster(&a, how[n], 2, 16, 60);
+            for (int x = 46; x < 78; x++) for (int y = 0; y < 20; y++) light[n] += g15r_getPixel(&a, x, y) != 0;
+            g15r_initCanvas(&sk[n]); g15r_clearScreen(&sk[n], G15_COLOR_WHITE); face_city(&sk[n], how, 3, how[n], 60, 12);
+        }
+        for (int n = 0; n < 3; n++) for (int x = 52; x < 126; x++) for (int y = 0; y < 13; y++) skies[n] += !g15r_getPixel(&sk[n], x, y) != !g15r_getPixel(&sk[(n + 1) % 3], x, y);
+        CHECK(light[0] + 10 < light[1] && light[1] + 10 < light[2], "hamster: the faster it runs, the brighter the bulb (%d, %d, %d)", light[0], light[1], light[2]);
+        CHECK(skies[0] > 20 && skies[1] > 20 && skies[2] > 20, "city: sun, clouds and storm are three different skies");
         status_t s = {.ok = 1, .waiting = 1}; int growls = 0, alone = 0;
         for (long n = 1000; n < 1016; n++) growls += dog_growls(&s, n);
         s.waiting = 0; for (long n = 1000; n < 1016; n++) alone += dog_growls(&s, n);

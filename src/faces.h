@@ -511,6 +511,18 @@ static void face_wheels(g15canvas *c, const gauge_t g[6]) {   /* the faster the 
     }
 }
 
+/* hangs on a wire from the wheel: dark while it stands, more and longer rays the faster it turns */
+static void bulb(g15canvas *c, double v, double t) {
+    const double x = 60, y = 11;
+    block(c, 24, 0, 37, 1); block(c, 58, 1, 5, 4);
+    ellipse(c, x, y, 5.5, 5.5, 0, 1); ellipse(c, x, y, 4.5, 4.5, 0, 0);
+    LINE(c, 1, x - 2, y - 4, x - 1, y); LINE(c, 1, x - 1, y, x + 1, y); LINE(c, 1, x + 1, y, x + 2, y - 4);      /* the filament */
+    if (v < 0.06 || (v > 0.9 && fmod(t, 1.1) < 0.12)) return;                                                   /* flat out it flickers */
+    for (int i = 0; i < 11; i++) {
+        const double a = -0.35 + i * (M_PI + 0.7) / 10, far = 8 + v * 6;
+        if (v > 0.5 || i % 2 == 0) LINE(c, 1, x + cos(a) * 7.5, y + sin(a) * 7.5, x + cos(a) * far, y + sin(a) * far);
+    }
+}
 static void face_hamster(g15canvas *c, double load, double gb, double all, int temp) {     /* card memory used and all, GB; all 0 = unknown */
     static phase_t p;
     double v = load < 0 ? 0 : load > 100 ? 1 : load / 100, t = clock_s(), r = step(&p, t, v < 0.06 ? 0 : 2 + v * 15);
@@ -531,13 +543,13 @@ static void face_hamster(g15canvas *c, double load, double gb, double all, int t
     ellipse(c, hx + 2, hy - 1.5, 0.9, 0.9, 0, 0);
     if (v < 0.06) {
         ellipse(c, 64, 29, 1.8, 0.8, 0, 0); zz(c, 66, 22, t);
-        dream(c, 60, 22, 56, 9); for (int i = 0; i < 3; i++) ellipse(c, 50 + i * 6, 9 + (i == 1 ? -2 : 1), 2.2, 1.4, -0.6, 1);   /* of seeds */
     }
     else {
         ellipse(c, x - 9, 27 - b, 1.5, 1.5, 0, 1);
         static const double leg[4][2] = {{-5, 0}, {-2, M_PI}, {3, M_PI}, {6, 0}};
         for (int i = 0; i < 4; i++) { double d = leg[i][0], a = sin(r * 1.3 + leg[i][1]); LINE(c, 1, x + d, 29 - b, x + d + a * 4.5, 32.5 - fabs(a) * 0.6); }
     }
+    bulb(c, v, t);
     for (int i = 0; i < 16; i++) {
         int sx = 80 + i % 8 * 10, sy = 29 + (i >> 3) * 5;
         if (i >= eaten) ellipse(c, sx, sy, 2.5, 1.7, -0.6, 1); else px(c, sx, sy, 1);
@@ -694,16 +706,18 @@ static void face_dog(g15canvas *c, const status_t *s, const char *fault, const c
     words(c, extra, G15_TEXT_SMALL, 158, 30, 2);
 }
 
-static void face_snail(g15canvas *c, const status_t *s) {
+/* g: the reading he walks along, up to its limit; NULL = the next job, or the day when s has none */
+static void face_snail(g15canvas *c, const status_t *s, const gauge_t *g, const char *name) {
     long now = (long)time(NULL), ahead = s->next_at - now;
-    int set = s->next_at > 0 && ahead > -120, there = set && ahead <= 0;
+    const double part = g && g->v > 0 ? fmin(1, g->v / g->limit) : 0;
+    int set = !g && s->next_at > 0 && ahead > -120, there = g ? part >= 1 : set && ahead <= 0;
     long left = !set || there ? 0 : (ahead + 59) / 60;          /* minutes, a begun one counts */
     const int party = set && !there && ahead <= 3600, turbo = set && !there && ahead <= 600;
     time_t clock = now;
     struct tm day = {0};
     localtime_r(&clock, &day);
     const double today = (day.tm_hour * 60 + day.tm_min) / 1440.0;                /* nothing set: he crawls through the day */
-    double way = !set ? today : 1 - (left > 360 ? 360 : left) / 360.0, t = clock_s(), w = there ? 0 : sin(t * 4), x = floor(12 + way * 74) - 2;
+    double way = g ? part : !set ? today : 1 - (left > 360 ? 360 : left) / 360.0, t = clock_s(), w = there ? 0 : sin(t * 4), x = floor(12 + way * 74) - 2;
     ellipse(c, x - 1, 26, 8, 8, 0, 1);
     for (double a = 0.3; a < 12; a += 0.3)                       /* the shell's spiral */
         stroke(c, x - 1 + cos(a + 0.3) * (a - 0.3) * 0.56, 26 + sin(a + 0.3) * (a - 0.3) * 0.56, x - 1 + cos(a + 0.6) * a * 0.56, 26 + sin(a + 0.6) * a * 0.56, 1.2, 0);
@@ -713,17 +727,26 @@ static void face_snail(g15canvas *c, const status_t *s) {
     for (int i = 3; i < x - 14; i += 5) block(c, i, 36, 2, 1);
     if (turbo) for (int i = 0; i < 3; i++) stroke(c, x - 12, 29 + i * 2, x - 17 - fmod(t * 9 + i * 2, 5), 28 + i * 3, 1.6, 1);      /* ten minutes: rocket */
     if (party || there) { POLY(c, x - 6, 19, x + 4, 19, x - 1, 11); ellipse(c, x - 1, 10.5, 1.4, 1.4, 0, 1); px(c, (int)x - 2, 16, 0); px(c, (int)x, 14, 0); }    /* an hour: the hat */
-    else if (day.tm_hour >= 22 || day.tm_hour < 6) { ellipse(c, 94, 8, 5, 5, 0, 1); ellipse(c, 97, 6, 4.4, 4.4, 0, 0); px(c, 82, 4, 1); px(c, 86, 12, 1); }          /* the moon */
+    else if (!set && (day.tm_hour >= 22 || day.tm_hour < 6)) { ellipse(c, 94, 8, 5, 5, 0, 1); ellipse(c, 97, 6, 4.4, 4.4, 0, 0); px(c, 82, 4, 1); px(c, 86, 12, 1); }          /* the moon */
     if (fmod(t, 7) < 2.5) {                                                       /* now and then he says something */
-        static const char *const calm[] = {"NO RUSH", "STEADY", "YUM, LEAF", "FAST? NO"};
-        const char *say = there ? "I DID IT!" : turbo ? "TURBO!" : party ? "PARTY!" : calm[(int)(t / 7) % 4];
-        words(c, say, G15_TEXT_SMALL, x > 58 ? (int)x - 22 : (int)x + 19, 22, x > 58 ? 2 : 0);      /* beside him: above is the hat */
+        static const char *const calm[] = {"NO RUSH", "COMING", "YUM!", "STEADY"};
+        const char *say = there ? g ? "TOO MUCH!" : "I DID IT!" : turbo ? "TURBO!" : party ? "PARTY!" : calm[(int)(t / 7) % 4];
+        words(c, say, G15_TEXT_SMALL, x > 54 ? (int)x - 22 : (int)x + 19, 22, x > 54 ? 2 : 0);      /* beside him: above is the hat */
     }
     block(c, (int)x + 16, 36, 103 - (int)x - 16, 1);
     block(c, 103, 15, 2, 22);                                    /* the flag */
     int f = (int)lround(sin(t * (there ? 10 : 3)) * 1.5);
     for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) if ((i + j) % 2 == 0) block(c, 105 + i * 3, 15 + j * 3 + (i > 1 ? f : 0), 3, 3);
     char v[32];
+    if (g) {
+        words(c, name, G15_TEXT_MED, 1, 2, 0);
+        if (g->v < 0) snprintf(v, sizeof(v), "--"); else snprintf(v, sizeof(v), "%d%s", (int)lround(g->v), *g->unit == '%' ? "%" : "");
+        const int degrees = g->v >= 0 && *g->unit != '%';                         /* the large letters have no degree sign */
+        words(c, v, G15_TEXT_LARGE, degrees ? 152 : 158, 16, 2);
+        if (degrees) words(c, g->unit, G15_TEXT_MED, 158, 15, 2);
+        snprintf(v, sizeof(v), "MAX %d%s", (int)g->limit, g->unit); words(c, v, G15_TEXT_MED, 158, 29, 2);
+        return;
+    }
     if (!set) {
         const int gone = day.tm_hour * 60 + day.tm_min, to_go = 1440 - gone, sat = (6 - day.tm_wday + 7) % 7;
         words(c, "TODAY", G15_TEXT_MED, 1, 2, 0);
@@ -740,7 +763,7 @@ static void face_snail(g15canvas *c, const status_t *s) {
     }
     time_t at = s->next_at;
     struct tm tm;
-    words(c, s->next_name, G15_TEXT_MED, 1, 2, 0);
+    snprintf(v, sizeof(v), "NEXT: %s", s->next_name); words(c, v, G15_TEXT_MED, 1, 2, 0);
     if (localtime_r(&at, &tm)) { strftime(v, sizeof(v), "%H:%M", &tm); words(c, v, G15_TEXT_MED, 158, 2, 2); }
     if (there) { if (fmod(t, 0.8) < 0.5) words(c, "GO!", G15_TEXT_LARGE, 158, 20, 2); return; }
     long h = left / 60 > 99 ? 99 : left / 60;
@@ -909,13 +932,27 @@ static void tanks_now(g15canvas *c) {
 
 /* the city: every processor thread is a house, the harder it works the taller it stands; a plane flies over it */
 #define CORES 64
-static void face_city(g15canvas *c, const double *load, int n, double whole) {
+static void cloud(g15canvas *c, double x, double y) { ellipse(c, x - 4, y + 1, 4, 2.6, 0, 1); ellipse(c, x + 4, y + 1, 4, 2.4, 0, 1); ellipse(c, x, y - 1, 4.5, 3.4, 0, 1); }
+/* the processor's weather: calm = sun (at night the moon), busy = clouds, hard at work = a thunderstorm */
+static void sky(g15canvas *c, double load, int hour, double t) {
+    if (load >= 70) {
+        cloud(c, 72, 4); cloud(c, 81, 4); cloud(c, 90, 4);
+        for (int i = 0; i < 7; i++) { double y = 8 + fmod(t * 14 + i * 2.7, 5); LINE(c, 1, 67 + i * 5, y, 66 + i * 5, y + 1.5); }
+        if (fmod(t, 2) < 0.4) { stroke(c, 105, 1, 101, 7, 1.6, 1); stroke(c, 101, 7, 106, 7, 1.6, 1); stroke(c, 106, 7, 102, 13, 1.6, 1); }
+    } else if (load >= 30) {
+        for (int i = 0; i < 3; i++) cloud(c, 58 + fmod(t * (1 + load / 20) + i * 21, 63), 4 + i % 2 * 4);
+    } else if (hour >= 22 || hour < 6) {
+        ellipse(c, 81, 6, 5, 5, 0, 1); ellipse(c, 84, 4, 4.4, 4.4, 0, 0); px(c, 64, 3, 1); px(c, 98, 9, 1); px(c, 108, 2, 1);
+    } else {
+        ellipse(c, 81, 6, 3.4, 3.4, 0, 1);
+        for (int i = 0; i < 8; i++) { double a = i * M_PI / 4 + t * 0.3; LINE(c, 1, 81 + cos(a) * 5, 6 + sin(a) * 5, 81 + cos(a) * 7, 6 + sin(a) * 7); }
+    }
+}
+static void face_city(g15canvas *c, const double *load, int n, double whole, int temp, int hour) {
     const double t = clock_s();
     const int w = 156 / (n < 1 ? 1 : n), left = (160 - w * n) / 2;
-    int most = 0;
     for (int i = 0; i < n; i++) {
-        const int x = left + i * w, h = 3 + (int)lround(fmax(0, fmin(100, load[i])) * 0.21), wide = w > 3 ? w - 1 : w;
-        if (load[i] > load[most]) most = i;
+        const int x = left + i * w, h = 3 + (int)lround(fmax(0, fmin(100, load[i])) * 0.17), wide = w > 3 ? w - 1 : w;
         block(c, x, 36 - h, wide, h);
         for (int y = 36 - h + 2; y < 35; y += 3) for (int q = 1; q < wide - 1; q += 2) if ((q * 7 + y * 5 + i * 3) % 4) px(c, x + q, y, 0);     /* lit windows */
         if (load[i] >= 90 && fmod(t, 1) < 0.5) block(c, x + wide / 2, 36 - h - 2, 1, 2);      /* a warning light on the roof */
@@ -923,9 +960,8 @@ static void face_city(g15canvas *c, const double *load, int n, double whole) {
     block(c, 0, 36, 160, 1);
     char s[32];
     snprintf(s, sizeof(s), "CPU %d%%", (int)lround(whole)); words(c, s, G15_TEXT_MED, 1, 0, 0);
-    if (n) { snprintf(s, sizeof(s), "TOP %d%%", (int)lround(load[most])); words(c, s, G15_TEXT_MED, 159, 0, 2); }
-    const double x = fmod(t * (6 + whole / 5), 100) + 46;                                     /* the plane, faster with the load */
-    if (x < 112) { stroke(c, x - 6, 4, x + 4, 4, 2, 1); stroke(c, x, 4, x - 3, 8, 1.4, 1); stroke(c, x - 6, 4, x - 8, 1, 1.4, 1); }
+    if (temp >= 0) { snprintf(s, sizeof(s), "%d\xB0", temp); words(c, s, G15_TEXT_MED, 159, 0, 2); }
+    sky(c, whole, hour, t);
 }
 static int cores_read(double *load) {
     static unsigned long long was[CORES][2];
@@ -947,7 +983,8 @@ static void city_now(g15canvas *c) {
     static int n;
     if (!at) { cores_read(load); usleep(100000); }                            /* the first look needs two readings */
     if (!at || clock_s() - at >= 1) { n = cores_read(load); at = clock_s(); }
-    face_city(c, load, n, g_cpu_pct);
+    const time_t now = time(NULL);
+    face_city(c, load, n, g_cpu_pct, get_cpu_temp_c(), localtime(&now)->tm_hour);
 }
 
 /* ---- L1: the captain. One number, key * 10 + face: what matters most right now ---- */
@@ -963,7 +1000,9 @@ static int captain(void) {                  /* holds a picture for 8 s, only the
     static int shown;
     static time_t since;
     const time_t now = mono_now();
-    const int pick = captain_pick(worst(gauges_now(), get_disk_percent("/")) >= 0, status_now(), g_playing_at && now - g_playing_at < 12, g_busy, (long)time(NULL));
+    status_t s = *status_now();
+    if (snail_read() != 1) s.next_at = 0;                                   /* he walks to something else: no call before a job */
+    const int pick = captain_pick(worst(gauges_now(), get_disk_percent("/")) >= 0, &s, g_playing_at && now - g_playing_at < 12, g_busy, (long)time(NULL));
     if (pick != shown && (!shown || pick == 53 || now - since >= 8)) { shown = pick; since = now; }
     return shown;
 }
@@ -999,6 +1038,17 @@ static void dog_now(g15canvas *c) {
     face_dog(c, s, fault_words(g, w), value, free_gb, g);
 }
 
+static void snail_now(g15canvas *c, int pick) {
+    static const char *const name[SNAIL_COUNT] = {"", "", "CPU TEMPERATURE", "CPU LOAD", "RAM IN USE", "GPU TEMPERATURE", "GPU LOAD", "VRAM IN USE", "DISK IN USE"};
+    status_t s = *status_now();
+    if (pick != 1) s.next_at = 0;
+    if (pick < 2) { face_snail(c, &s, NULL, ""); return; }
+    gauge_t g = {"", "%", get_disk_percent("/"), 92, ""};
+    if (pick < 8) g = gauges_now()[pick - 2];
+    if (g.limit > 100 && !strcmp(g.unit, "%")) g.limit = 100;              /* a load never warns: its way ends at 100 */
+    face_snail(c, &s, &g, name[pick]);
+}
+
 static void draw_face(g15canvas *c, int screen, int face) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -1026,6 +1076,6 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 51: face_wheels(c, gauges_now()); break;
         case 52: hamster_now(c); break;
         case 53: dog_now(c); break;
-        case 54: face_snail(c, status_now()); break;
+        case 54: snail_now(c, snail_read()); break;
     }
 }

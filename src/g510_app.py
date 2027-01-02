@@ -357,8 +357,20 @@ FACE_NAMES = {
     "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks", "Song in large", "Cassette", "Equalizer"],
     "L3": ["Big clock", "Watch", "Airbus clock", "Digital and analog"],
     "L4": ["Overview", "Airbus cockpit", "Thermometers", "Who eats the PC", "Aquariums: memory and disk", "City: processor threads", "Stats"],
-    "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: next up"],
+    "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: your pick"],
 }
+
+# what the snail's way stands for, in the order of SNAIL_COUNT in faces_state.h; the number is kept in DATA_DIR/snail
+SNAIL_DATA = ["My day", "Next planned job", "CPU temperature", "CPU load", "RAM", "GPU temperature", "GPU load", "VRAM", "Disk"]
+
+
+def read_snail():
+    try:
+        n = int((DATA_DIR / "snail").read_text())
+    except (OSError, ValueError):
+        return 0
+    return n if 0 <= n < len(SNAIL_DATA) else 0
+
 
 # L1 has no screen of your own: its two screens and their numbers in the state file, in the order of the key (faces_state.h)
 L1_SCREENS = [6, 0]
@@ -2139,6 +2151,12 @@ class CustomScreensTab(QWidget):
         self.face_combo.setToolTip("What this key shows: your own screen, which you edit here, or one of the built-in faces")
         self.face_combo.activated.connect(lambda i: self.select_screen(self.current_screen, i))
         screen_row.addWidget(self.face_combo)
+        self.snail_combo = QComboBox()
+        self.snail_combo.setToolTip("What the snail shows: how far he is on his way stands for this. Saved at once.")
+        self.snail_combo.addItems(SNAIL_DATA)
+        self.snail_combo.setCurrentIndex(read_snail())
+        self.snail_combo.activated.connect(self.on_pick_snail)
+        screen_row.addWidget(self.snail_combo)
         self._fill_faces()
         screen_row.addStretch()
         self.on_keyboard_label = QLabel("")
@@ -2380,6 +2398,15 @@ class CustomScreensTab(QWidget):
         self.face_combo.addItems(([] if self.current_screen == "L1" else ["My own screen"]) + FACE_NAMES.get(self.current_screen, []))
         self.face_combo.setCurrentIndex(self.face)
         self.face_combo.setVisible(self.current_screen in FACE_NAMES)
+        self.snail_combo.setVisible(self.current_screen == "L5" and self.face_combo.currentText().startswith("Snail"))
+
+    def on_pick_snail(self, n):
+        try:
+            atomic_write_text(DATA_DIR / "snail", f"{n}\n")
+        except OSError as e:
+            QMessageBox.warning(self, "Snail", f"Could not save the snail's data: {e}")
+            self.snail_combo.setCurrentIndex(read_snail())
+        self.refresh_preview()
 
     def select_screen(self, key, face=0):
         self.current_screen, self.face = key, face

@@ -58,7 +58,7 @@ OLD = {"L1": ["Captain: what matters now", "Tour: every screen"],
        "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks", "Song in large", "Cassette"],
        "L3": ["Big clock", "Watch", "Airbus clock"],
        "L4": ["Overview", "Airbus cockpit", "Thermometers", "Who eats the PC", "Aquariums: memory and disk", "City: processor threads", "Stats"],
-       "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: next up"]}   # 2 Jan 2027: one theme a key, L5 was music
+       "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: your pick"]}   # 2 Jan 2027: one theme a key, L5 was music
 check(all(g.FACE_NAMES[k][:len(v)] == v for k, v in OLD.items()), "every old face number still means the old face")
 head = open(os.path.join(root, "faces_state.h")).read()
 l1 = [int(x) for x in re.search(r"L1_SCREENS\[2\] = \{([^}]*)\}", head)[1].replace("HOME_SCREEN", re.search(r"HOME_SCREEN (\d+)", head)[1]).split(",")]
@@ -68,6 +68,16 @@ check(drawn == {n * 10 + f for n in range(2, 6) for f in range(1, counts[n - 2])
 (g.DATA_DIR / "faces").write_text("1 3 9 9\n")
 check(g.read_faces() == [1, 3, 0, 0], "a number the key no longer has: your own screen, as on the keyboard")
 (g.DATA_DIR / "faces").unlink()
+n_snail = int(re.search(r"SNAIL_COUNT (\d+)", open(os.path.join(root, "faces_state.h")).read())[1])
+check(len(g.SNAIL_DATA) == n_snail and g.read_snail() == 0, f"the snail's {n_snail} picks are all in the app, the day is the first")
+t.select_screen("L5", 4)
+shown = not t.snail_combo.isHidden()
+t.snail_combo.activated.emit(8)
+check(shown and g.read_snail() == 8, "the snail's data is picked beside it and saved at once")
+t.select_screen("L5", 1)
+check(t.snail_combo.isHidden(), "and the pick is gone on every other face")
+(g.DATA_DIR / "snail").write_text("99")
+check(g.read_snail() == 0, "an odd pick means the day, as on the keyboard")
 t.select_screen("L4")
 check(t.face_combo.count() == counts[2] and t.add_btn.isEnabled(), "L4 offers your own screen and its faces")
 t.face_combo.activated.emit(2)
