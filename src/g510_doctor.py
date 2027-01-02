@@ -52,11 +52,12 @@ class Check:
 
 
 class Doctor:
-    def __init__(self, run=None, exists=os.path.exists, read=None, globber=glob.glob):
+    def __init__(self, run=None, exists=os.path.exists, read=None, globber=glob.glob, real=os.path.realpath):
         self.run = run or self._run
         self.exists = exists
         self.read = read or self._read
         self.glob = globber
+        self.real = real
 
     @staticmethod
     def _run(*args):
@@ -120,6 +121,15 @@ class Doctor:
             return Check("OK", "LCD device", "/dev/g510-lcd present")
         return Check("ACTION", "LCD device", "/dev/g510-lcd missing",
                      "replug the keyboard; if still missing run ./install.sh")
+
+    def lcd_rivals(self):
+        """Any other program that holds the LCD open draws over our picture (2 Jan 2027: a stray second copy;
+        restarting the service cannot help then)."""
+        node = self.real("/dev/g510-lcd")
+        own = self.out("systemctl", "--user", "show", "-p", "MainPID", "--value", "g510-lcd-stats.service")
+        pids = {f.split("/")[2] for f in self.glob("/proc/[0-9]*/fd/*") if self.real(f) == node} - {own}
+        return [Check("FIX", "LCD picture", f"another program draws on the screen: {self.read(f'/proc/{p}/comm').strip() or '?'} (pid {p})",
+                      "Check & Fix Problems stops it", cmd=("kill", p)) for p in sorted(pids)]
 
     def stop_remap(self):
         dev = None
@@ -212,6 +222,7 @@ class Doctor:
         res.append(self.udev_rule())
         if kb.status == "OK":
             res.append(self.lcd_node())
+            res += self.lcd_rivals()
             res.append(self.stop_remap())
         res += self.services()
         res.append(self.media_fallback())

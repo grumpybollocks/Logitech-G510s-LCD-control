@@ -5,11 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static const int FACE_COUNT[4] = {9, 4, 5, 5};   /* L2 sound and music, L3 clocks, L4 data, L5 animals; your own screen included */
+static const int FACE_COUNT[4] = {10, 5, 8, 5};   /* L2 sound and music, L3 clocks, L4 data, L5 animals; your own screen included */
 
-/* L1 is the main key: from anywhere it goes home, pressed again it shows the next of these screens (numbers of the screen-state file) */
+/* L1 has no screen of its own: the captain shows what matters right now, pressed again the tour shows everything (numbers of the screen-state file) */
 #define HOME_SCREEN 6
-static const int L1_SCREENS[3] = {HOME_SCREEN, 0, 1};      /* home, stats, clock */
+static const int L1_SCREENS[2] = {HOME_SCREEN, 0};         /* captain, tour */
 
 static const char *faces_path(void) {
     static char path[256];

@@ -25,12 +25,12 @@ live, **Show on keyboard**.*
 
 ## What you get
 
-- **Live stats on the LCD** — CPU, RAM, VRAM and temperature, plus an
-  analog clock, on L1 behind the home screen.
+- **Live stats on the LCD** — overview, thermometers, the hungriest programs,
+  memory and disk, every processor thread: all on L4.
 - **Custom screens** — drag sensors, images, text and a visualizer onto
   L2–L5 in a live editor that shows exactly what the LCD will, then
   **Show on keyboard** to switch the real LCD to it straight away.
-- **Nineteen ready-made faces** — clocks, needles, graphs, a cassette, an
+- **Twenty-four ready-made faces** — clocks, needles, aquariums, a cassette, an
   Airbus cockpit and four small animals behind L2–L5: press the same key again for the next one, or
   pick it in the app. Each key remembers its face.
   [See them all](#every-screen-in-pictures).
@@ -64,22 +64,26 @@ graphs are sample data).
 The first press shows the key's screen, as you last left it. Each further press
 of the same key moves along the row below, then starts again.
 
-One theme a key: **L1** home, **L2** sound and music, **L3** clocks, **L4** data,
+One theme a key: **L1** the captain, **L2** sound and music, **L3** clocks, **L4** data,
 **L5** animals.
 
 | Key | Press by press |
 | --- | --- |
-| **L1** | home → stats → clock. From any other key, L1 goes straight home. |
-| **L2** | mirrored equalizer → two needles → three needles → tape deck → loudspeakers → falling peaks → song in large → cassette → your own screen |
-| **L3** | big clock → watch → Airbus clock → your own screen |
-| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → your own screen |
+| **L1** | captain → tour. From any other key, L1 goes straight to the captain. |
+| **L2** | mirrored equalizer → two needles → three needles → tape deck → loudspeakers → falling peaks → song in large → cassette → equalizer → your own screen |
+| **L3** | big clock → watch → Airbus clock → digital and analog → your own screen |
+| **L4** | overview → Airbus cockpit → thermometers → who eats the PC → aquariums → city → stats → your own screen |
 | **L5** | hamster wheels → hamster → guard dog → snail → your own screen |
+
+An own screen with nothing on it is passed over.
 
 | Screen | What it shows |
 | --- | --- |
-| Home | Time and date; CPU and GPU temperature and load; RAM and VRAM. A box turns solid and the line under the clock says why: CPU from 95°, GPU from 105°, RAM from 92 %, VRAM from 95 %, system drive from 92 %. |
+| Captain | Picks the screen that matters right now: the guard dog when something is wrong, a chat waits or a job is done; the snail from ten minutes before an event; the song that plays; who eats the PC while it works hard; else the Airbus clock. |
+| Tour | Every ready-made screen in turn, ten seconds each. |
+| Overview | Time and date; CPU and GPU temperature and load; RAM and VRAM. A box turns solid and the line under the clock says why: CPU from 95°, GPU from 105°, RAM from 92 %, VRAM from 95 %, system drive from 92 %. |
 | Stats | CPU load and clock speed, RAM, VRAM, CPU temperature with the highest seen. |
-| Clock | Digital time and date beside an analog face. |
+| Digital and analog | Digital time and date beside an analog face. |
 | Mirrored equalizer | The sound as bars, bass in the middle. |
 | Two / three needles | Bass and treble; with three, voice too. |
 | Tape deck | Two level bars that mark the loudest moment. |
@@ -88,13 +92,15 @@ One theme a key: **L1** home, **L2** sound and music, **L3** clocks, **L4** data
 | Big clock | Large time, date and weekday, a seconds bar. |
 | Watch | A round watch with hands. |
 | Airbus clock | The time in large figures, running past a pointer on a tape. |
-| Snail | Crawls to a flag and gets there when your next event starts; its name, time and what is left. The last six hours are the way. |
-| Heat dials | CPU and GPU temperature on two needle instruments. |
-| CPU / GPU graph | Load over the last 2.5 minutes, with load and temperature now. |
+| Snail | Crawls to the next event and counts down; party hat in the last hour, rocket in the last ten minutes. With nothing set he crawls through the day and tells the hours left, the week, the days to Saturday and how long the PC is on. At night the moon is out. |
+| Thermometers | CPU, graphics card, its memory, SSD, VRM and chipset, each with a face: glad while cool, crying out at its limit. VRM and chipset need FanPilot. |
+| Who eats the PC | The three hungriest programs; every eight seconds it changes between processor and memory. The biggest eater fills its row. |
+| Aquariums | RAM, VRAM and disk: the water is what is in use, the figure what is free. |
+| City | Every processor thread is a house: the harder it works, the taller it stands. A light blinks on the roof from 90 %. |
 | Airbus cockpit | Altimeters for CPU and GPU temperature, with load bars and arrows for rising or falling; between them both loads, time, RAM, VRAM and system drive. |
 | Hamster wheels | CPU, GPU, RAM and VRAM as four small wheels: the fuller it is, the faster its hamster runs; the number turns solid at the limits of the home screen (RAM 92 %, VRAM 95 %). |
 | Hamster | Its wheel turns with the graphics card's load; load, temperature and memory used beside it. The 16 seeds are the card's memory, the eaten ones are in use. Dreams of seeds, stuffs its cheeks when memory is nearly full, sweats when hot (105°, as on the home screen). |
-| Guard dog | Guards the PC: growls when something is hot or full and says what, taking turns with a chat that waits. Otherwise barks when a chat waits for you, brings a bone when a job is done, sits while chats work, else sleeps; says the room left on the system drive when there is no other news. |
+| Guard dog | Guards the PC: growls when something is hot or full and says what, taking turns with a chat that waits. Otherwise barks when a chat waits for you, brings a bone when a job is done, sits while chats work, else sleeps; a paw for each chat at work; otherwise tells his news in turn: last job, next event, temperatures, free disk space, time on duty. His bowl is as full as the drive has room. |
 | Song in large | Title, artist and how far the song is. |
 | Cassette | Title and artist; the tape moves from reel to reel with the song. |
 | Your own screen | What you built on the app's **LCD Screens** page. |
@@ -103,18 +109,18 @@ One theme a key: **L1** home, **L2** sound and music, **L3** clocks, **L4** data
 
 | Key | | |
 | --- | --- | --- |
-| **L1** home | <img src="docs/screenshots/lcd-l1-home.png" alt="Home: time, heat, load and memory at a glance" width="340"><br>Home: time, heat, load and memory at a glance | <img src="docs/screenshots/lcd-l1-home-hot.png" alt="Something needs a look: it turns solid and says so" width="340"><br>Something needs a look: it turns solid and says so |
-|  | <img src="docs/screenshots/lcd-l1-stats.png" alt="Stats: load, heat, graphics memory, memory" width="340"><br>Stats: load, heat, graphics memory, memory | <img src="docs/screenshots/lcd-l1-clock.png" alt="Clock" width="340"><br>Clock |
 | **L2** sound and music | <img src="docs/screenshots/lcd-l2-mirrored-equalizer.png" alt="Mirrored equalizer" width="340"><br>Mirrored equalizer | <img src="docs/screenshots/lcd-l2-two-needles.png" alt="Two needles: bass and treble" width="340"><br>Two needles: bass and treble |
 |  | <img src="docs/screenshots/lcd-l2-three-needles.png" alt="Three needles: bass, voice, treble" width="340"><br>Three needles: bass, voice, treble | <img src="docs/screenshots/lcd-l2-tape-deck.png" alt="Tape deck: level bars that mark the loudest moment" width="340"><br>Tape deck: level bars that mark the loudest moment |
 |  | <img src="docs/screenshots/lcd-l2-loudspeakers.png" alt="Loudspeakers: the cones move with the sound" width="340"><br>Loudspeakers: the cones move with the sound | <img src="docs/screenshots/lcd-l2-falling-peaks.png" alt="Falling peaks" width="340"><br>Falling peaks |
 |  | <img src="docs/screenshots/lcd-l5-song.png" alt="Song in large" width="340"><br>Song in large | <img src="docs/screenshots/lcd-l5-cassette.png" alt="Cassette: the tape follows the song" width="340"><br>Cassette: the tape follows the song |
 | **L3** clocks | <img src="docs/screenshots/lcd-l3-big-clock.png" alt="Big clock" width="340"><br>Big clock | <img src="docs/screenshots/lcd-l3-watch.png" alt="Watch" width="340"><br>Watch |
-|  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer |  |
-| **L4** data | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
-|  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-gpu-graph.png" alt="GPU graph: the last 2.5 minutes" width="340"><br>GPU graph: the last 2.5 minutes |
+|  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer | <img src="docs/screenshots/lcd-l1-clock.png" alt="Digital and analog" width="340"><br>Digital and analog |
+| **L4** data | <img src="docs/screenshots/lcd-l1-home.png" alt="Overview: time, heat, load and memory at a glance" width="340"><br>Overview: time, heat, load and memory at a glance | <img src="docs/screenshots/lcd-l1-home-hot.png" alt="Something needs a look: it turns solid and says so" width="340"><br>Something needs a look: it turns solid and says so |
+|  | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk | <img src="docs/screenshots/lcd-l4-thermometers.png" alt="Thermometers: six parts and how they feel" width="340"><br>Thermometers: six parts and how they feel |
+|  | <img src="docs/screenshots/lcd-l4-eaters.png" alt="Who eats the PC: the hungriest programs" width="340"><br>Who eats the PC: the hungriest programs | <img src="docs/screenshots/lcd-l4-aquariums.png" alt="Aquariums: RAM, VRAM and disk" width="340"><br>Aquariums: RAM, VRAM and disk |
+|  | <img src="docs/screenshots/lcd-l4-city.png" alt="City: a house for every processor thread" width="340"><br>City: a house for every processor thread | <img src="docs/screenshots/lcd-l1-stats.png" alt="Stats: load, heat, graphics memory, memory" width="340"><br>Stats: load, heat, graphics memory, memory |
 | **L5** animals | <img src="docs/screenshots/lcd-l4-wheels.png" alt="Hamster wheels: CPU, GPU, RAM and VRAM" width="340"><br>Hamster wheels: CPU, GPU, RAM and VRAM | <img src="docs/screenshots/lcd-l4-hamster.png" alt="Hamster: the graphics card and its memory" width="340"><br>Hamster: the graphics card and its memory |
-|  | <img src="docs/screenshots/lcd-l4-dog.png" alt="Guard dog: a chat waits for you" width="340"><br>Guard dog: a chat waits for you | <img src="docs/screenshots/lcd-l3-snail.png" alt="Snail: on its way to the next event" width="340"><br>Snail: on its way to the next event |
+|  | <img src="docs/screenshots/lcd-l4-dog.png" alt="Guard dog: three chats at work, and his news" width="340"><br>Guard dog: three chats at work, and his news | <img src="docs/screenshots/lcd-l3-snail.png" alt="Snail: on its way to the next event" width="340"><br>Snail: on its way to the next event |
 
 ### Feed the dog and the snail
 

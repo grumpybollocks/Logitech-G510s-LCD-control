@@ -65,6 +65,9 @@ class Fake:
             return 0, "4242"
         if a[:3] == ("systemctl", "--user", "enable") or a[:3] == ("systemctl", "--user", "restart"):
             return 0, ""
+        if a == ("kill", "77"):
+            self.files = {k: v for k, v in self.files.items() if not k.startswith("/proc/77/")}
+            return 0, ""
         if a == ("playerctl", "-l"):
             return 0, "\n".join(self.players)
         if a[0] == "busctl":
@@ -97,8 +100,11 @@ class Fake:
         import fnmatch
         return [f for f in self._all_files() if fnmatch.fnmatch(f, pat)]
 
+    def real(self, p):
+        return "/dev/hidraw3" if p == "/dev/g510-lcd" else self.files.get(p, p)     # a /proc/PID/fd file holds its target
+
     def doc(self):
-        return d.Doctor(run=self.run, exists=self.exists, read=self.read, globber=self.glob)
+        return d.Doctor(run=self.run, exists=self.exists, read=self.read, globber=self.glob, real=self.real)
 
 
 def statuses(fake):
@@ -134,6 +140,9 @@ cases = [
     ("service never installed", dict(active={**{s: "active" for s in d.SERVICES}, "g510-lcd-buttons": "inactive"},
                                      installed=set(d.SERVICES) - {"g510-lcd-buttons"}),
      ("g510-lcd-buttons", "ACTION")),
+    ("our own service holds the LCD", dict(files={**Fake().files, "/proc/4242/fd/4": "/dev/hidraw3", "/proc/80/fd/4": "/dev/hidraw9"}), None),
+    ("a second program draws on the LCD", dict(files={**Fake().files, "/proc/4242/fd/4": "/dev/hidraw3", "/proc/77/fd/5": "/dev/hidraw3", "/proc/77/comm": "stats\n"}),
+     ("LCD picture", "FIX")),
     ("LCD memory leak", dict(files={**Fake().files, "/proc/4242/status": "VmRSS:\t 900000 kB\n"}),
      ("LCD memory", "FIX")),
     ("old pacman package installed", dict(old_pkg=True), ("old package", "ACTION")),
@@ -145,6 +154,11 @@ for label, kw, want in cases:
         check(got == [], f"{label} -> no problem ({got})")
     else:
         check(want in got, f"{label} -> {want[1]} on '{want[0]}' ({got})")
+
+# Check & Fix stops the second program, and only that one
+two = Fake(files={**Fake().files, "/proc/4242/fd/4": "/dev/hidraw3", "/proc/77/fd/5": "/dev/hidraw3", "/proc/77/comm": "stats\n"})
+done, left = d.repair(two.doc(), settle=0)
+check([a for a in two.ran if a[0] == "kill"] == [("kill", "77")] and not d.problems(left), f"Check & Fix stops the second screen program ({done})")
 
 # 3. Unplugged keyboard: no follow-on device alarms (one clear message, not five).
 f = Fake(usb=[])

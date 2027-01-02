@@ -329,28 +329,17 @@ def read_active_screen_num():
     this reflects reality rather than a guess.
 
     Corrected after a real report ("the hardcoded L1 screen, not the
-    clock, the stats, are not visible") -- 0 and 1 are NOT both "the
-    clock". Reading g510_lcd_stats.c's own screen-select logic
-    directly: `screen == 1` draws the clock, `2 <= screen <= 5` draws
-    a custom L2-L5 screen, and everything else -- which in practice
-    means 0, the state before any L-button has ever been pressed --
-    draws the CPU/RAM/VRAM/TEMP stats screen. An earlier version of
-    this function collapsed 0 into 1, so the mirror silently showed
-    the clock instead of stats whenever the real hardware was on 0.
-    render_preview()/--preview accept 0-5 directly (same atoi(argv[2])
-    the live daemon's read_screen() feeds into), so no translation is
-    needed here beyond passing the real value through unchanged.
-
-    Falls back to L1_SCREENS[0] (home, the real default) for anything
-    unreadable: state file missing (service not running yet),
-    malformed, or a stray value outside the real 0-6 range."""
+    clock, the stats, are not visible"): the value is passed through
+    unchanged, as g510_lcd_stats.c reads it. 2 to 5 are L2 to L5, 0 is
+    the tour of L1, and everything else is its captain (L1_SCREENS[0]):
+    also a missing or malformed file."""
     import os
     runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
     try:
         s = int(Path(runtime, "g510lcd_screen").read_text().strip())
     except Exception:
         return L1_SCREENS[0]
-    return s if 0 <= s <= 6 else L1_SCREENS[0]
+    return s if s in L1_SCREENS or 2 <= s <= 5 else L1_SCREENS[0]
 
 def read_faces():
     """The face each of L2-L5 shows, 0 = your own screen (faces_state.h)."""
@@ -364,15 +353,15 @@ def read_faces():
 
 # the built-in faces behind each key, in the order of faces.h (draw_face); the count must match FACE_COUNT in faces_state.h
 FACE_NAMES = {
-    "L1": ["Home", "Stats", "Clock"],
-    "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks", "Song in large", "Cassette"],
-    "L3": ["Big clock", "Watch", "Airbus clock"],
-    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit"],
+    "L1": ["Captain: what matters now", "Tour: every screen"],
+    "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks", "Song in large", "Cassette", "Equalizer"],
+    "L3": ["Big clock", "Watch", "Airbus clock", "Digital and analog"],
+    "L4": ["Overview", "Airbus cockpit", "Thermometers", "Who eats the PC", "Aquariums: memory and disk", "City: processor threads", "Stats"],
     "L5": ["Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats", "Snail: next up"],
 }
 
-# L1 has no screen of your own: its three screens and their numbers in the state file, in the order of the key (faces_state.h)
-L1_SCREENS = [6, 0, 1]
+# L1 has no screen of your own: its two screens and their numbers in the state file, in the order of the key (faces_state.h)
+L1_SCREENS = [6, 0]
 
 
 def screen_name(num, faces=(0, 0, 0, 0)):
@@ -2139,10 +2128,10 @@ class CustomScreensTab(QWidget):
         screen_row.setSpacing(8)
         self.screen_buttons = {}
         for key in SCREEN_PREVIEW_KEYS:
-            btn = QPushButton("L1 · Home" if key == "L1" else key)
+            btn = QPushButton("L1 · Captain" if key == "L1" else key)
             btn.setCheckable(True)
             btn.setObjectName("ScreenPill")
-            btn.setToolTip("The main screen: home, stats and clock (press L1 again for the next)" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
+            btn.setToolTip("The captain shows what matters right now; press L1 again for the tour of every screen" if key == "L1" else f"Edit the {key} screen, shown by pressing the {key} button on the keyboard")
             btn.clicked.connect(lambda _, k=key: self.select_screen(k))
             screen_row.addWidget(btn)
             self.screen_buttons[key] = btn
@@ -2398,7 +2387,7 @@ class CustomScreensTab(QWidget):
         for k, btn in self.screen_buttons.items():
             btn.setChecked(k == key)
         editable = key != "L1" and not face
-        l1_reason = "" if editable else "L1 is the main screen: its three pictures can't be edited." if key == "L1" else "A built-in face can't be edited -- pick \"My own screen\" above."
+        l1_reason = "" if editable else "L1 picks among the ready-made screens by itself: it can't be edited." if key == "L1" else "A built-in face can't be edited -- pick \"My own screen\" above."
         self.sensor_combo.setEnabled(editable)
         self.sensor_combo.setToolTip(l1_reason)
         self.style_combo.setEnabled(editable)
@@ -2888,7 +2877,7 @@ class CustomScreensTab(QWidget):
 
         if self.current_screen == "L1" or self.face:
             self.fix_overflow_btn.hide()
-            info = QLabel("The main screen: home, stats and clock. Pick one above; it can't be edited." if self.current_screen == "L1"
+            info = QLabel("The captain shows what matters right now, the tour shows every screen in turn. Neither can be edited." if self.current_screen == "L1"
                           else "A built-in face -- pick \"My own screen\" above to edit yours. It stays as it is.")
             info.setWordWrap(True)
             info.setObjectName("Status")
