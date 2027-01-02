@@ -69,7 +69,7 @@ of the same key moves along the row below, then starts again.
 | **L1** | home → stats → clock. From any other key, L1 goes straight home. |
 | **L2** | mirrored equalizer → two needles → three needles → tape deck → loudspeakers → falling peaks → your own screen |
 | **L3** | big clock → watch → Airbus clock → snail → your own screen |
-| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → cat → hamster → guard dog → your own screen |
+| **L4** | heat dials → CPU graph → GPU graph → Airbus cockpit → hamster wheels → hamster → guard dog → your own screen |
 | **L5** | song in large → cassette → your own screen |
 
 | Screen | What it shows |
@@ -89,9 +89,9 @@ of the same key moves along the row below, then starts again.
 | Heat dials | CPU and GPU temperature on two needle instruments. |
 | CPU / GPU graph | Load over the last 2.5 minutes, with load and temperature now. |
 | Airbus cockpit | Altimeters for CPU and GPU temperature, with load bars and arrows for rising or falling; between them both loads, time, RAM, VRAM and system drive. |
-| Cat | Sleeps, sits, walks or runs with the processor's load; load, temperature and clock speed beside it. Dreams of a fish, sweats when hot (85°). |
-| Hamster | Its wheel turns with the graphics card's load; load, temperature and memory used beside it. The 16 seeds are the card's memory, the eaten ones are in use. Dreams of seeds, stuffs its cheeks when memory is nearly full, sweats when hot (80°). |
-| Guard dog | Barks when a chat waits for you and says how many; brings home a bone when a job is done and says how long ago; sits while chats work; else sleeps, dreams of bones and names what comes next. |
+| Hamster wheels | CPU, GPU, RAM and VRAM as four small wheels: the fuller it is, the faster its hamster runs; the number turns solid at the limits of the home screen (RAM 92 %, VRAM 95 %). |
+| Hamster | Its wheel turns with the graphics card's load; load, temperature and memory used beside it. The 16 seeds are the card's memory, the eaten ones are in use. Dreams of seeds, stuffs its cheeks when memory is nearly full, sweats when hot (105°, as on the home screen). |
+| Guard dog | Guards the PC: growls when something is hot or full and says what, taking turns with a chat that waits. Otherwise barks when a chat waits for you, brings a bone when a job is done, sits while chats work, else sleeps; says the room left on the system drive when there is no other news. |
 | Song in large | Title, artist and how far the song is. |
 | Cassette | Title and artist; the tape moves from reel to reel with the song. |
 | Your own screen | What you built on the app's **LCD Screens** page. |
@@ -109,7 +109,7 @@ of the same key moves along the row below, then starts again.
 |  | <img src="docs/screenshots/lcd-l3-airbus-clock.png" alt="Airbus clock: the time runs past a pointer" width="340"><br>Airbus clock: the time runs past a pointer | <img src="docs/screenshots/lcd-l3-snail.png" alt="Snail: on its way to the next event" width="340"><br>Snail: on its way to the next event |
 | **L4** the PC | <img src="docs/screenshots/lcd-airbus-cockpit.png" alt="Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk" width="340"><br>Airbus cockpit: two altimeters for the heat of CPU and GPU, their load, time, RAM, VRAM and disk | <img src="docs/screenshots/lcd-l4-heat-dials.png" alt="Heat dials" width="340"><br>Heat dials |
 |  | <img src="docs/screenshots/lcd-l4-cpu-graph.png" alt="CPU graph: the last 2.5 minutes" width="340"><br>CPU graph: the last 2.5 minutes | <img src="docs/screenshots/lcd-l4-gpu-graph.png" alt="GPU graph: the last 2.5 minutes" width="340"><br>GPU graph: the last 2.5 minutes |
-|  | <img src="docs/screenshots/lcd-l4-cat.png" alt="Cat: how hard the processor works" width="340"><br>Cat: how hard the processor works | <img src="docs/screenshots/lcd-l4-hamster.png" alt="Hamster: the graphics card and its memory" width="340"><br>Hamster: the graphics card and its memory |
+|  | <img src="docs/screenshots/lcd-l4-wheels.png" alt="Hamster wheels: CPU, GPU, RAM and VRAM" width="340"><br>Hamster wheels: CPU, GPU, RAM and VRAM | <img src="docs/screenshots/lcd-l4-hamster.png" alt="Hamster: the graphics card and its memory" width="340"><br>Hamster: the graphics card and its memory |
 |  | <img src="docs/screenshots/lcd-l4-dog.png" alt="Guard dog: a chat waits for you" width="340"><br>Guard dog: a chat waits for you |  |
 | **L5** music | <img src="docs/screenshots/lcd-l5-song.png" alt="Song in large" width="340"><br>Song in large | <img src="docs/screenshots/lcd-l5-cassette.png" alt="Cassette: the tape follows the song" width="340"><br>Cassette: the tape follows the song |
 
