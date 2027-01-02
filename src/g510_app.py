@@ -32,7 +32,7 @@ from PyQt5.QtWidgets import (
     QMessageBox, QDialog, QLineEdit, QSpinBox, QFrame, QScrollArea,
     QFileDialog, QInputDialog, QStatusBar,
 )
-from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer, QRect, QPoint
+from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer, QRect, QPoint, QProcess
 from PyQt5.QtGui import QImage, QPixmap, QColor, QPainter, QPen, QFontMetrics
 # evdev is deliberately NOT imported at module level -- direct request:
 # "make the app lighter, as much as possible". Confirmed via grep that
@@ -642,6 +642,7 @@ class RecorderThread(QThread):
             self.finished_recording.emit("", False)
             return
         ok = True
+        down = []   # keys held right now
         try:
             while not self._stop:
                 # Poll with a short timeout instead of a blocking read --
@@ -654,6 +655,12 @@ class RecorderThread(QThread):
                 for event in dev.read():
                     if event.type == ecodes.EV_KEY:
                         self._events.append(f"{event.code}:{event.value}")
+                        if event.value == 1:
+                            down.append(event.code)
+                        elif event.value == 0 and event.code in down:
+                            down.remove(event.code)
+            # stopped with a key still held: without its release the macro would leave it stuck down
+            self._events += [f"{code}:0" for code in reversed(down)]
         except OSError:
             # (2026-11-10) The keyboard dropped off USB mid-recording -- routine:
             # plugging/unplugging the headset jack re-enumerates the G510s.
@@ -1103,11 +1110,10 @@ class KeyboardTab(QWidget):
         self._refresh_macro_list()
 
     def refresh_lcd_mirror(self):
-        """Renders whatever screen is actually active right now
-        (read_active_screen_num()) and pushes it into the canvas's LCD
-        cell -- same render_preview() the Custom Screens editor uses,
-        so this is provably pixel-identical to the real hardware, not
-        a guess. A render failure (binary not built yet, transient
+        """Pushes the picture that is on the keyboard right now
+        (live_frame()) into the canvas's LCD cell. (2027-01-02) It used
+        to be drawn anew, and a fresh process can't know what L1's
+        captain knows (a song plays, the PC is busy). A render failure (binary not built yet, transient
         error) just leaves the canvas showing its last good frame (or
         the placeholder, before the first one) rather than clearing it
         -- a missed tick shouldn't blank a screen that was fine a
@@ -1115,7 +1121,9 @@ class KeyboardTab(QWidget):
         win = self.window()
         if not self.isVisible() or (win is not None and win.isMinimized()):
             return
-        pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas", live=True)
+        pixmap = live_frame()
+        if pixmap is None:   # the screen program does not run: draw what it would show
+            pixmap, _bounds, err = render_preview(read_active_screen_num(), tag="canvas", live=True)
         if pixmap is not None:
             self.canvas.set_lcd_pixmap(pixmap)
 
@@ -1395,6 +1403,7 @@ SCREEN_PREVIEW_KEYS = ["L1"] + CUSTOM_SCREEN_KEYS
 
 MAX_IMAGES_PER_SCREEN = 2  # matches MAX_IMAGES in g510_lcd_stats.c
 MAX_TEXTS_PER_SCREEN = 4  # matches MAX_TEXTS in g510_lcd_stats.c
+MAX_TEXT_BYTES = 47   # text_t's content[48] in g510_lcd_stats.c
 MAX_VISUALIZERS_PER_SCREEN = 1  # matches MAX_VISUALIZERS in g510_lcd_stats.c -- only one persistent audio-capture stream exists process-wide, a second visualizer element would just duplicate the same bar data
 MAX_SENSORS = 8   # per screen; the LCD program's own limit (on_add_element has always enforced it)
 CUSTOM_SCREENS_PANEL_WIDTH = 340  # single source of truth -- also used to compute how much a row's label can show before it needs eliding, see refresh_elements_list()
@@ -1433,6 +1442,17 @@ def _coord(v):
     return max(COORD_MIN, min(COORD_MAX, int(v)))
 
 
+_SCREENS_SIG = None   # the screens file as this app last read or wrote it; None = there was none, "unreadable" = it could not be read
+
+
+def _screens_sig():
+    try:
+        st = CUSTOM_SCREENS_FILE.stat()
+        return st.st_size, st.st_mtime_ns, st.st_ino
+    except OSError:
+        return None
+
+
 def load_custom_screens():
     """Returns {"L2": [ {kind:"sensor",sensor,style,x,y,width} or
     {kind:"image",path,x,y,width,height}, ... ], "L3": [...], ...}
@@ -1443,12 +1463,15 @@ def load_custom_screens():
     (a huge hand-edited value crashed the editor on mouse-over), widths and
     heights validated like the C side, and a file that isn't valid UTF-8
     or can't be read no longer stops the app from starting."""
+    global _SCREENS_SIG
     config = {k: [] for k in CUSTOM_SCREEN_KEYS}
+    _SCREENS_SIG = _screens_sig()   # before reading: a change during it counts as new
     if not CUSTOM_SCREENS_FILE.exists():
         return config
     try:
         text = CUSTOM_SCREENS_FILE.read_text(encoding="utf-8", errors="replace")
     except OSError as e:
+        _SCREENS_SIG = "unreadable"
         print(f"g510_app: can't read {CUSTOM_SCREENS_FILE}: {e}", file=sys.stderr)
         return config
     current = None
@@ -1543,6 +1566,7 @@ def load_custom_screens():
 
 
 def save_custom_screens(config):
+    global _SCREENS_SIG
     lines = []
     for key in CUSTOM_SCREEN_KEYS:
         lines.append(f"SCREEN {key}")
@@ -1571,6 +1595,7 @@ def save_custom_screens(config):
                     f"x={el['x']} y={el['y']} width={width} font={el.get('font_size', 0)}"
                 )
     atomic_write_text(CUSTOM_SCREENS_FILE, "\n".join(lines) + "\n")
+    _SCREENS_SIG = _screens_sig()
 
 
 def _parse_bounds_meta(meta_path):
@@ -1670,6 +1695,23 @@ def _private_preview_dir():
     return _PREVIEW_DIR
 
 
+def live_frame():
+    """The very picture on the keyboard, as g510_lcd_stats publishes it (publish_frame: 160x43 dots, 1 = dark,
+    rewritten at least every few seconds). None when that program does not run."""
+    path = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "g510lcd_frame")
+    try:
+        if time.time() - path.stat().st_mtime > 5:
+            return None
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if len(data) != LCD_WIDTH * LCD_HEIGHT // 8:
+        return None
+    img = QImage(data, LCD_WIDTH, LCD_HEIGHT, LCD_WIDTH // 8, QImage.Format_Mono)
+    img.setColorTable([0xffbed691, 0xff14280f])   # write_ppm's two colours
+    return QPixmap.fromImage(img.convertToFormat(QImage.Format_RGB888))
+
+
 def render_preview(screen_num, tag="app", live=False, face=0):
     """live: with the face the L key was pressed to, not your own screen; face: with this one.
 
@@ -1692,7 +1734,6 @@ def render_preview(screen_num, tag="app", live=False, face=0):
     # world-writable /tmp, which another local user could pre-create or
     # feed a crafted image/.meta through, and two users' GUIs shared it.
     out_path = _private_preview_dir() / f"g510_app_preview_{tag}.ppm"
-    meta_path = Path(str(out_path) + ".meta")
     try:
         result = subprocess.run(
             [str(STATS_BINARY), "--preview", str(screen_num), str(out_path), *(["live"] if live else [str(face)] if face else [])],
@@ -1702,7 +1743,11 @@ def render_preview(screen_num, tag="app", live=False, face=0):
             return None, {}, f"Preview render failed: {result.stderr.strip()}"
     except Exception as e:
         return None, {}, f"Couldn't run preview: {e}"
+    return _read_preview(out_path)
 
+
+def _read_preview(out_path):
+    """(QPixmap, bounds, err) from what --preview wrote."""
     try:
         data = out_path.read_bytes()
     except Exception as e:
@@ -1726,7 +1771,7 @@ def render_preview(screen_num, tag="app", live=False, face=0):
     # per frame, on the GUI thread, up to ~8x/s while dragging). .copy()
     # detaches the image from `pixels`, which goes away after this returns.
     img = QImage(pixels[:w * h * 3], w, h, 3 * w, QImage.Format_RGB888).copy()
-    bounds = _parse_bounds_meta(meta_path)
+    bounds = _parse_bounds_meta(Path(str(out_path) + ".meta"))
     return QPixmap.fromImage(img), bounds, None
 
 
@@ -2125,6 +2170,9 @@ class CustomScreensTab(QWidget):
         self.current_screen = "L2"
         self.face = 0            # 0 = your own screen, else a built-in face of this key
         self.config = load_custom_screens()
+        self._face_proc = QProcess(self)     # draws the ready-made screens: some measure for 0.2 s first, which froze the window
+        self._face_proc.finished.connect(self._on_face_drawn)
+        self._face_drawing = None            # the (screen number, face) it is drawing
 
         # (2026-11-30 redesign, same look as the Keyboard page) one hero card on
         # top -- screen pills, the live LCD in a bezel, "show on keyboard" --
@@ -2400,6 +2448,23 @@ class CustomScreensTab(QWidget):
         self.face_combo.setVisible(self.current_screen in FACE_NAMES)
         self.snail_combo.setVisible(self.current_screen == "L5" and self.face_combo.currentText().startswith("Snail"))
 
+    def save_config(self):
+        """Saves every screen -- unless the file is not the one this app read: then that one is loaded and
+        shown instead. True = saved."""
+        now = _screens_sig()
+        if now is not None and now != _SCREENS_SIG:
+            self.config = load_custom_screens()
+            if _SCREENS_SIG == "unreadable":
+                raise OSError(f"{CUSTOM_SCREENS_FILE} can't be read, so it was not overwritten")
+            self.refresh_elements_list()
+            self.refresh_preview()
+            QMessageBox.warning(self, "Your screens were changed elsewhere",
+                                "The saved screens were changed outside this window, so they were loaded again. "
+                                "Your last change was not saved: please make it once more.")
+            return False
+        save_custom_screens(self.config)
+        return True
+
     def on_pick_snail(self, n):
         try:
             atomic_write_text(DATA_DIR / "snail", f"{n}\n")
@@ -2549,7 +2614,7 @@ class CustomScreensTab(QWidget):
             "width": 40,
             "font_size": self.font_size_combo.currentData(),
         })
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2654,7 +2719,7 @@ class CustomScreensTab(QWidget):
             "x": default_x, "y": default_y,
             "width": w, "height": h,
         })
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2682,10 +2747,15 @@ class CustomScreensTab(QWidget):
             )
             return
 
-        content, ok = QInputDialog.getText(self, "Add text", "Text to show on the screen:")
-        content = content.strip()
-        if not ok or not content:
-            return
+        content, label = "", "Text to show on the screen:"
+        while True:
+            content, ok = QInputDialog.getText(self, "Add text", label, text=content)
+            content = content.strip()
+            if not ok or not content:
+                return
+            if len(content.encode()) <= MAX_TEXT_BYTES:
+                break
+            label = f"Too long: the keyboard shows up to {MAX_TEXT_BYTES} letters (accented ones count double). Please shorten it:"
 
         # Same staggered-default-position pattern as on_add_element/
         # on_import_image, staggered by the TOTAL element count (see
@@ -2697,7 +2767,7 @@ class CustomScreensTab(QWidget):
             "kind": "text", "content": content, "x": 6, "y": default_y,
             "font_size": self.font_size_combo.currentData(),
         })
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2725,13 +2795,21 @@ class CustomScreensTab(QWidget):
             "kind": "visualizer", "x": default_x, "y": default_y,
             "width": DEFAULT_VISUALIZER_WIDTH, "height": DEFAULT_VISUALIZER_HEIGHT,
         })
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
     def on_remove_element(self, index):
-        del self.config[self.current_screen][index]
-        save_custom_screens(self.config)
+        gone = self.config[self.current_screen].pop(index)
+        if self.save_config() and gone.get("kind") == "image":
+            used = {el.get(k) for els in self.config.values() for el in els for k in ("path", "src")}
+            for rel in (gone["path"], gone.get("src")):
+                f = (DATA_DIR / rel).resolve() if rel and rel not in used else None
+                if f and f.parent == CUSTOM_SCREEN_IMAGES_DIR.resolve():   # the file is hand-editable: only our own folder
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError as e:
+                        print(f"g510_app: couldn't remove {f}: {e}", file=sys.stderr)
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2745,7 +2823,7 @@ class CustomScreensTab(QWidget):
         # should go back to".
         el = self.config[self.current_screen][index]
         el["x"], el["y"] = 0, 0
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2756,7 +2834,7 @@ class CustomScreensTab(QWidget):
         # same rule the drag-clamp fix now enforces for new drags.
         for el in self.config[self.current_screen]:
             el["x"], el["y"] = _clamped_position(el)
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2768,7 +2846,7 @@ class CustomScreensTab(QWidget):
         is_bar = el.get("kind") == "sensor" and el.get("style") == "bar"
         max_size = MAX_BAR_FONT_SIZE if is_bar else len(FONT_SIZE_CHOICES) - 1
         el["font_size"] = (el.get("font_size", 0) + 1) % (max_size + 1)
-        save_custom_screens(self.config)
+        self.save_config()
         self.refresh_elements_list()
         self.refresh_preview()
 
@@ -2797,7 +2875,7 @@ class CustomScreensTab(QWidget):
 
     def _on_drag_tick(self):
         if getattr(self, "_drag_dirty", False):
-            save_custom_screens(self.config)
+            self.save_config()
             self._drag_dirty = False
         self.refresh_preview()
 
@@ -2870,7 +2948,7 @@ class CustomScreensTab(QWidget):
             elements = self.config.get(started_on, [])
             if index < len(elements) and elements[index] is el_token:
                 elements[index]["width"], elements[index]["height"] = w, h
-                save_custom_screens(self.config)
+                self.save_config()
                 if started_on == self.current_screen:
                     self.refresh_preview()
         if self._image_resize_next is not None:
@@ -2887,7 +2965,7 @@ class CustomScreensTab(QWidget):
 
     def on_drag_finished(self):
         self.drag_refresh_timer.stop()
-        save_custom_screens(self.config)
+        self.save_config()
         self._drag_dirty = False
         self.refresh_elements_list()
         self.refresh_preview()  # one final, accurate, untimed refresh
@@ -3041,20 +3119,43 @@ class CustomScreensTab(QWidget):
         # itself once the .bin file + el["width"/"height"] are updated
         # together -- nothing to apply synchronously here anymore.
         self.update_on_keyboard_label()   # cheap: one small runtime file, same 1 s tick
-        pixmap, bounds, err = render_preview(self.screen_number(), tag="editor", face=self.face)
+        num = self.screen_number()
+        if self.current_screen == "L1" or self.face:
+            # L1 picks by what the running program knows: while it is on the keyboard, show that very picture
+            live = live_frame() if self.current_screen == "L1" and read_active_screen_num() == num else None
+            if live is not None:
+                self._show_preview(live, [], {})
+            elif self._face_proc.state() == QProcess.NotRunning:
+                self._face_drawing = (num, self.face)
+                self._face_proc.start(str(STATS_BINARY), ["--preview", str(num), str(self._face_file()), str(self.face)])
+            return
+        pixmap, bounds, err = render_preview(num, tag="editor")
         if pixmap is None:
             print(f"Custom Screens preview error: {err}")  # surfaced in the panel below instead of blocking the canvas
             return
-        scaled = pixmap.scaled(
+        self._show_preview(pixmap, self.config[self.current_screen], bounds)
+
+    @staticmethod
+    def _face_file():
+        return _private_preview_dir() / "g510_app_preview_face.ppm"
+
+    def _on_face_drawn(self, code, _status):
+        if self.current_screen != "L1" and not self.face:
+            return                       # back on your own screen meanwhile
+        if self._face_drawing != (self.screen_number(), self.face):
+            self.refresh_preview()       # another one was picked meanwhile: draw that
+            return
+        pixmap, _bounds, err = _read_preview(self._face_file()) if code == 0 else (None, {}, f"exit {code}")
+        if pixmap is None:
+            print(f"Custom Screens preview error: {err}")
+            return
+        self._show_preview(pixmap, [], {})   # nothing to drag on a ready-made screen
+
+    def _show_preview(self, pixmap, elements, bounds):
+        self.preview_canvas.set_data(pixmap.scaled(
             LCD_WIDTH * PREVIEW_SCALE, LCD_HEIGHT * PREVIEW_SCALE,
             Qt.KeepAspectRatio, Qt.FastTransformation,
-        )
-        if self.face:
-            elements, bounds = [], {}   # nothing to drag on a built-in face
-            self.preview_canvas.set_data(scaled, elements, bounds)
-            return
-        elements = self.config.get(self.current_screen, [])  # L1 isn't a key in self.config -- no draggable elements there
-        self.preview_canvas.set_data(scaled, elements, bounds)
+        ), elements, bounds)
 
 
 class RepairThread(QThread):
@@ -3203,7 +3304,7 @@ class MainWindow(QMainWindow):
         # screen in isolation, so there's no way for this to silently
         # save only the currently-open one.
         try:
-            save_custom_screens(self.custom_tab.config)
+            self.custom_tab.save_config()
             reloaded = load_custom_screens()
             # The file format stores spaces as "_", so a typed "_" comes back
             # as a space -- a documented limitation (see save_custom_screens).

@@ -31,13 +31,4 @@ static void faces_read(int f[4]) {
 /* what the snail's way stands for, picked in the app (file "snail" beside "faces"):
    0 the day, 1 the next planned job, 2-7 the home screen's gauges in their order, 8 the system drive */
 #define SNAIL_COUNT 9
-static int snail_read(void) {
-    char path[256];
-    snprintf(path, sizeof(path), "%.*ssnail", (int)(strlen(faces_path()) - 5), faces_path());
-    FILE *in = fopen(path, "r");
-    int v = 0;
-    if (in && fscanf(in, "%d", &v) != 1) v = 0;
-    if (in) fclose(in);
-    return v >= 0 && v < SNAIL_COUNT ? v : 0;
-}
 #endif

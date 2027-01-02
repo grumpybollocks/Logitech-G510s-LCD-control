@@ -809,6 +809,19 @@ static void heat_now(g15canvas *c) {
     face_heat(c, h);
 }
 
+/* Claude names its processes after its version ("2.1.358"): then the name comes from the command, without version folders */
+static void program_name(char *out, size_t len, const char *comm, char *cmd) {
+    snprintf(out, len, "%s", comm);
+    if (*comm < '0' || *comm > '9') return;
+    cmd[strcspn(cmd, " ")] = 0;
+    for (char *cut; *cmd; *cut = 0) {
+        cut = strrchr(cmd, '/');
+        const char *part = cut ? cut + 1 : cmd;
+        if (*part && (*part < '0' || *part > '9') && strcmp(part, "versions")) { snprintf(out, len, "%s", part); return; }
+        if (!cut) return;
+    }
+}
+
 /* who eats the PC: programs by name, all their processes together */
 typedef struct { char name[16]; double cpu, gb; } eater_t;
 static int eaters_read(eater_t *all, int max) {   /* cpu = percent of the whole PC since the last call */
@@ -836,10 +849,16 @@ static int eaters_read(eater_t *all, int max) {   /* cpu = percent of the whole 
         seen[cur][count].pid = pid; seen[cur][count++].ticks = ut + st;
         while (j < had && seen[!cur][j].pid < pid) j++;
         const double used = j < had && seen[!cur][j].pid == pid && ut + st >= seen[!cur][j].ticks ? ut + st - seen[!cur][j].ticks : 0;
+        char name[16], cmd[256] = "";
+        if (a[1] >= '0' && a[1] <= '9') {
+            snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
+            if ((f = fopen(path, "r"))) { cmd[fread(cmd, 1, sizeof(cmd) - 1, f)] = 0; fclose(f); }
+        }
+        program_name(name, sizeof(name), a + 1, cmd);
         int k = 0;
-        while (k < n && strcmp(all[k].name, a + 1)) k++;
+        while (k < n && strcmp(all[k].name, name)) k++;
         if (k == max) continue;
-        if (k == n) { snprintf(all[n].name, sizeof(all[n].name), "%.15s", a + 1); all[n].cpu = all[n].gb = 0; n++; }
+        if (k == n) { memcpy(all[n].name, name, sizeof(name)); all[n].cpu = all[n].gb = 0; n++; }
         all[k].cpu += at > 0 && secs > 0 ? 100.0 * used / hz / cpus / secs : 0;
         all[k].gb += rss * (double)page / 1073741824.0;
     }
@@ -989,12 +1008,29 @@ static void city_now(g15canvas *c) {
 
 /* ---- L1: the captain. One number, key * 10 + face: what matters most right now ---- */
 static double g_busy;                       /* the harder working of CPU and GPU, smoothed over some ten seconds */
-static time_t g_playing_at;                 /* when the song was last seen moving (mono_now) */
+static time_t g_playing_at;                 /* when a player was last seen playing (mono_now) */
+static int snail_read(void) {
+    char path[256];
+    snprintf(path, sizeof(path), "%.*ssnail", (int)(strlen(faces_path()) - 5), faces_path());
+    FILE *in = fopen(path, "r");
+    int v = 0;
+    if (in && fscanf(in, "%d", &v) != 1) v = 0;
+    if (in) fclose(in);
+    return v >= 0 && v < SNAIL_COUNT ? v : 0;
+}
 static int captain_pick(int fault, const status_t *s, int playing, double busy, long now) {
     if (fault || s->waiting > 0 || dog_mood(s, now) == DOG_DONE) return 53;                   /* the dog has something to say */
     if (s->next_at > 0 && s->next_at - now <= 600 && s->next_at - now > -120) return 54;      /* the snail: ten minutes to go */
     if (playing) return 27;
     return busy >= 70 ? 44 : 33;                                                              /* who eats the PC; else the Airbus clock */
+}
+/* a problem calls the dog for two minutes, then 20 s every ten: a full disk can last for days. Gone for ten minutes, it counts as new. */
+static int fault_calls(int which, time_t now) {
+    static time_t since[7], last[7];                     /* the six gauges and the drive, as worst() numbers them */
+    if (which < 0) return 0;
+    if (!since[which] || now - last[which] > 600) since[which] = now;
+    last[which] = now;
+    return now - since[which] < 120 || (now - since[which]) % 600 < 20;
 }
 static int captain(void) {                  /* holds a picture for 8 s, only the dog may interrupt */
     static int shown;
@@ -1002,7 +1038,7 @@ static int captain(void) {                  /* holds a picture for 8 s, only the
     const time_t now = mono_now();
     status_t s = *status_now();
     if (snail_read() != 1) s.next_at = 0;                                   /* he walks to something else: no call before a job */
-    const int pick = captain_pick(worst(gauges_now(), get_disk_percent("/")) >= 0, &s, g_playing_at && now - g_playing_at < 12, g_busy, (long)time(NULL));
+    const int pick = captain_pick(fault_calls(worst(gauges_now(), get_disk_percent("/")), now), &s, g_playing_at && now - g_playing_at < 12, g_busy, (long)time(NULL));
     if (pick != shown && (!shown || pick == 53 || now - since >= 8)) { shown = pick; since = now; }
     return shown;
 }

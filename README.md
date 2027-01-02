@@ -79,7 +79,7 @@ An own screen with nothing on it is passed over.
 
 | Screen | What it shows |
 | --- | --- |
-| Captain | Picks the screen that matters right now: the guard dog when something is wrong, a chat waits or a job is done; the snail from ten minutes before a planned job, if you picked that for him; the song that plays; who eats the PC while it works hard; else the Airbus clock. |
+| Captain | Picks the screen that matters right now: the guard dog when something is wrong (for two minutes, then a short reminder every ten), a chat waits or a job is done; the snail from ten minutes before a planned job, if you picked that for him; the song that plays; who eats the PC while it works hard; else the Airbus clock. |
 | Tour | Every ready-made screen in turn, ten seconds each. |
 | Overview | Time and date; CPU and GPU temperature and load; RAM and VRAM. A box turns solid and the line under the clock says why: CPU from 95°, GPU from 105°, RAM from 92 %, VRAM from 95 %, system drive from 92 %. |
 | Stats | CPU load and clock speed, RAM, VRAM, CPU temperature with the highest seen. |

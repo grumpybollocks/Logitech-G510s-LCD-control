@@ -8,6 +8,7 @@ Run via tests/run-tests.sh.
 import json
 import os
 import sys
+import time
 import tempfile
 import types
 from pathlib import Path
@@ -198,6 +199,128 @@ tab._image_resize_el = el
 tab._on_image_resize_finished(index, 50, 25, True)
 check(other["width"] == 10 and el["width"] == 30, "identity check still stops a misapplied resize")
 tab.config["L2"].remove(other)
+
+# ---- 2027-01-02: a file changed by someone else is never overwritten
+def tried(what, *a):
+    """True when the app has it; a missing or failing function is a plain FAIL, not the end of this file."""
+    try:
+        return what(*a)
+    except Exception as e:   # noqa: BLE001
+        print(f"       ({type(e).__name__}: {e})")
+        return None
+
+
+warned = []
+QMessageBox.warning = staticmethod(lambda *a, **k: warned.append(a[2]) or QMessageBox.Ok)
+tab.select_screen("L4")
+ours = "SCREEN L2\nSCREEN L3\nSCREEN L4\nTEXT content=from_outside x=1 y=2 font=0\nSCREEN L5\n"
+g.CUSTOM_SCREENS_FILE.write_text(ours)
+tab.on_add_visualizer()
+check(g.CUSTOM_SCREENS_FILE.read_text() == ours and warned, "a screens file changed outside is kept, and the user is told")
+check([e.get("content") for e in tab.config["L4"]] == ["from outside"], "and the app shows what is in it now")
+tab.on_add_visualizer()
+check("VISUALIZER" in g.CUSTOM_SCREENS_FILE.read_text() and "from_outside" in g.CUSTOM_SCREENS_FILE.read_text(), "the next change is saved on top of it")
+g.CUSTOM_SCREENS_FILE.write_text(ours)
+g.CUSTOM_SCREENS_FILE.chmod(0)
+if not os.access(g.CUSTOM_SCREENS_FILE, os.R_OK):   # root reads everything
+    blind = g.CustomScreensTab()
+    blind.select_screen("L4")
+    try:
+        blind.on_add_visualizer()
+    except OSError:
+        pass
+    g.CUSTOM_SCREENS_FILE.chmod(0o600)
+    check(g.CUSTOM_SCREENS_FILE.read_text() == ours, "a file that could not be read is not replaced by an empty one")
+g.CUSTOM_SCREENS_FILE.chmod(0o600)
+
+# ---- a picture's files go with its last use, and only files of our own folder
+tab = g.CustomScreensTab()
+tab.select_screen("L2")
+tab.on_import_image()
+tab.on_import_image()
+one, two = [e for e in tab.config["L2"] if e["kind"] == "image"]
+tab.config["L3"].append(dict(one))
+outside = g.DATA_DIR / "keep.bin"
+outside.write_text("x")
+tab.config["L3"].append({"kind": "image", "path": "custom_screen_images/../keep.bin", "src": None, "x": 0, "y": 0, "width": 8, "height": 8})
+have = lambda e: [(g.DATA_DIR / e[k]).exists() for k in ("path", "src")]  # noqa: E731
+tab.on_remove_element(tab.config["L2"].index(one))
+check(have(one) == [True, True], "a picture still used on another screen keeps its files")
+tab.on_remove_element(tab.config["L2"].index(two))
+check(have(two) == [False, False], "a picture nobody uses any more leaves no files")
+tab.select_screen("L3")
+tab.on_remove_element(1)
+check(outside.exists(), "a file outside the picture folder is never deleted")
+
+# ---- a text longer than the LCD program keeps is asked for again
+answers = [("\u00e9" * 30, True), ("short", True)]
+g.QInputDialog.getText = staticmethod(lambda *a, **k: answers.pop(0))
+tab.select_screen("L4")
+n = len(tab.config["L4"])
+tab.on_add_text()
+check(len(tab.config["L4"]) == n + 1 and tab.config["L4"][-1]["content"] == "short", "60 bytes of text are refused, the second try is taken")
+
+# ---- a key still down when the recording stops is released in the macro
+r, w = os.pipe()
+os.write(w, b"x")
+ev = types.SimpleNamespace
+rec = g.RecorderThread()
+
+
+class HeldDev:
+    fd = r
+    active_keys = staticmethod(lambda: [])
+    grab = ungrab = close = staticmethod(lambda: None)
+
+    def read(self):
+        rec._stop = True
+        return [ev(type=1, code=c, value=v) for c, v in ((29, 1), (42, 1), (46, 1), (46, 0), (29, 2))]
+
+
+real_evdev = sys.modules.get("evdev")
+sys.modules["evdev"] = types.SimpleNamespace(InputDevice=lambda path: HeldDev(), ecodes=types.SimpleNamespace(EV_KEY=1))
+got = []
+rec.finished_recording.connect(lambda seq, ok: got.append(seq))
+rec.run()
+if real_evdev is not None:
+    sys.modules["evdev"] = real_evdev
+else:
+    sys.modules.pop("evdev")
+check(got == ["29:1 42:1 46:1 46:0 29:2 42:0 29:0"], f"keys still held are let go at the end, last one first ({got})")
+
+# ---- the live copy is the picture the keyboard program published
+frame = Path(SCRATCH) / "g510lcd_frame"
+frame.write_bytes(bytes([0x80]) + bytes(858) + bytes([0x01]))
+pix = tried(lambda: g.live_frame())
+img = pix.toImage() if pix else None
+dark = lambda x, y: img.pixelColor(x, y).lightness() < 100  # noqa: E731
+check(bool(img) and (img.width(), img.height()) == (160, 43) and dark(0, 0) and dark(159, 42) and not dark(1, 0) and not dark(158, 42), "the live copy shows the published dots")
+os.utime(frame, (1, 1))
+check(hasattr(g, "live_frame") and g.live_frame() is None, "an old frame (program stopped) is not shown as live")
+frame.write_bytes(b"short")
+check(hasattr(g, "live_frame") and g.live_frame() is None, "nor is half a frame")
+
+# ---- a ready-made screen that takes long to draw does not freeze the window
+slow = Path(SCRATCH) / "slow_stats"
+slow.write_text("""#!/usr/bin/python3 -I
+import sys, time
+time.sleep(0.4)
+open(sys.argv[3], "wb").write(b"P6\\n160 43\\n255\\n" + bytes([int(sys.argv[4]) * 20]) * (160 * 43 * 3))
+""")
+slow.chmod(0o755)
+g.STATS_BINARY = slow
+tab = g.CustomScreensTab()
+seen = []
+tab.preview_canvas.set_data = lambda pix, els, bounds: seen.append((pix.toImage().pixelColor(9, 9).red(), els))
+t0 = time.monotonic()
+tab.select_screen("L4", 4)
+tab.select_screen("L4", 6)            # another pick while the first is still being drawn
+took = time.monotonic() - t0
+while not seen and time.monotonic() - t0 < 10:
+    app.processEvents()
+    time.sleep(0.01)
+check(took < 0.3, f"picking a slow screen returns at once ({took:.2f} s, drawing takes 0.4)")
+check(seen == [(120, [])], f"and the one picked last is what appears ({seen})")
 
 print(f"\nbugcheck app (2026-11-15): {passes} passed, {fails} failed")
 sys.exit(1 if fails else 0)

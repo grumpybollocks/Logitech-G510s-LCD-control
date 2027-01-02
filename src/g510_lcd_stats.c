@@ -857,7 +857,7 @@ static double get_disk_percent(const char *path) {
     struct statvfs st;
     if (statvfs(path, &st) != 0) return -1;
     if (st.f_blocks == 0) return -1;
-    return 100.0 * (st.f_blocks - st.f_bfree) / st.f_blocks;
+    return 100.0 * (st.f_blocks - st.f_bavail) / st.f_blocks;   /* what is kept back for the system is not free to you */
 }
 
 static double get_uptime_hours(void) {
@@ -939,6 +939,7 @@ static void update_net_speed(void) {
    instead of testing both. */
 static char g_media_title[64] = "";
 static char g_media_artist[48] = "";
+static int g_media_playing = 0;       /* a player says "Playing" (a live stream has no moving time) */
 static char g_media_elapsed[32] = ""; /* wide enough for even an absurdly long podcast (e.g. 9999:59/9999:59) -- -Wformat-truncation caught the original 16-byte buffer as theoretically too small, real warning, not ignored */
 
 /* Real bug, direct report: "its also picking up a (56) which is just
@@ -1124,6 +1125,7 @@ static void update_media_info(void) {
         media_skip_save();
     }
 
+    g_media_playing = title_rank >= 2;
     strncpy(g_media_title, title_buf, sizeof(g_media_title) - 1);
     strncpy(g_media_artist, artist_buf, sizeof(g_media_artist) - 1);
     if (time_rank >= 0 && pos_us >= 0 && len_us >= 0) {
@@ -2901,10 +2903,8 @@ int main(int argc, char **argv) {
             int t = get_cpu_temp_c();
             if (t > max_temp_seen) max_temp_seen = t;
             if (need_media || (on_l1 && now_t % 5 == 0)) {       /* the captain listens every 5 s whether a song plays */
-                static char was[32];
                 update_media_info();
-                if (was[0] && strcmp(was, g_media_elapsed)) g_playing_at = now_t;
-                snprintf(was, sizeof(was), "%s", g_media_elapsed);
+                if (g_media_playing) g_playing_at = now_t;
             }
             last_slow_update = now_t;
         }

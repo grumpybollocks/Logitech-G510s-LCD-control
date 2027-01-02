@@ -65,6 +65,16 @@ int main(int argc, char **argv) {
         CHECK(captain_pick(1, &n, 1, 99, 1000) == 53 && captain_pick(0, &w, 1, 99, 1000) == 53 && captain_pick(0, &d, 1, 99, 1000) == 53, "captain: a fault, a waiting chat and a done job call the dog");
         CHECK(captain_pick(0, &e, 1, 99, 1000) == 54 && captain_pick(0, &e, 1, 99, 999) == 27 && captain_pick(0, &e, 0, 0, 1719) == 54 && captain_pick(0, &e, 0, 0, 1720) == 33, "captain: the snail from ten minutes before an event to two after");
         CHECK(captain_pick(0, &n, 1, 99, 1000) == 27 && captain_pick(0, &n, 0, 70, 1000) == 44 && captain_pick(0, &n, 0, 69, 1000) == 33, "captain: song, then who eats the PC, else the clock");
+        int calls[4] = {0};
+        for (time_t k = 5000; k < 5000 + 3600; k++) calls[k < 5120 ? 0 : 1] += fault_calls(6, k);
+        calls[2] = fault_calls(0, 8600); calls[3] = fault_calls(6, 8600 + 700) + fault_calls(6, 8600 + 800);
+        CHECK(calls[0] == 120 && calls[1] == 100 && calls[2] && calls[3] == 2 && !fault_calls(-1, 9000), "captain: a lasting fault calls for 2 min, then 20 s in ten; a new or returned one at once (%d, %d)", calls[0], calls[1]);
+        static char cmds[][60] = {"/home/a/.local/share/claude/versions/2.1.358", "claude bg-spare --x /tmp/y", "", "/opt/7/8"};
+        static const char *const names[] = {"claude", "claude", "2.1.358", "opt"}; int wrong = 0; char got[16];
+        for (int k = 0; k < 4; k++) { program_name(got, sizeof(got), "2.1.358", cmds[k]); wrong += strcmp(got, names[k]) != 0; }
+        program_name(got, sizeof(got), "brave", cmds[1]); CHECK(!wrong && !strcmp(got, "brave"), "who eats: a version number becomes the program's name");
+        struct statvfs drive; const double told = get_disk_percent("/"); statvfs("/", &drive);
+        CHECK(fabs(told - 100.0 * (drive.f_blocks - drive.f_bavail) / drive.f_blocks) < 0.1, "every screen counts the drive as the aquarium does");
         int seen[100] = {0}, kinds = 0, want = 0;
         for (long k = 0; k < 10000; k += 10) seen[tour(k)] = 1;
         for (int k = 2; k <= 5; k++) for (int q = 1; q < FACE_COUNT[k - 2]; q++) { want++; kinds += seen[k * 10 + q]; seen[k * 10 + q] = 0; }

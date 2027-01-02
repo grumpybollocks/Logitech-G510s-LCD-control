@@ -117,7 +117,7 @@ check(not any(p.endswith(".tmp") for p in os.listdir(SCRATCH)), "no temp files l
 # ---- 5. Save All never turns a merely previewed colour into the boot colour
 g.DEFAULTS_SCRIPT_DATA_DIR.write_text('#!/bin/bash\necho 255 > /x/brightness\necho "110 0 255" > /x/multi_intensity\n')
 fake = types.SimpleNamespace(
-    custom_tab=types.SimpleNamespace(config={k: [] for k in g.CUSTOM_SCREEN_KEYS}),
+    custom_tab=types.SimpleNamespace(config={k: [] for k in g.CUSTOM_SCREEN_KEYS}, save_config=lambda: g.save_custom_screens({k: [] for k in g.CUSTOM_SCREEN_KEYS})),
     keyboard_tab=types.SimpleNamespace(_pending_rgb=(255, 0, 0)),
     status=types.SimpleNamespace(showMessage=lambda *a: None))
 g.MainWindow.on_save_all(fake)
