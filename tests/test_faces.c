@@ -164,20 +164,23 @@ int main(int argc, char **argv) {
         static const double loads[] = {-1, 0, 10, 50, 100};
         for (int n = 0; n < 5; n++) for (int m = 0; m < 5; m++) {
             g15canvas *k[3] = {&a, &b, &c};
-            g15r_clearScreen(&a, G15_COLOR_WHITE); face_cat(&a, loads[n], m == 0 ? -1 : 25 * m, m);
+            gauge_t g[6] = {{"CPU", "", 50, 95, "CPU HOT"}, {"LOAD", "%", loads[n], 101, ""}, {"RAM", "%", 25 * m, 92, "RAM FULL"}, {"GPU", "", 50, 105, "GPU HOT"}, {"LOAD", "%", loads[4 - n], 101, ""}, {"VRAM", "%", -1, 95, "VRAM FULL"}};
+            g15r_clearScreen(&a, G15_COLOR_WHITE); face_wheels(&a, g);
             g15r_clearScreen(&b, G15_COLOR_WHITE); face_hamster(&b, loads[n], 4 * m, m ? 16 : 0, m == 0 ? -1 : 25 * m);
             status_t v = s; v.ok = m > 0; v.waiting = m == 1; v.done_at = m == 2 ? s.done_at : 1; v.working = m == 3;
-            g15r_clearScreen(&c, G15_COLOR_WHITE); face_dog(&c, &v);
+            g15r_clearScreen(&c, G15_COLOR_WHITE); face_dog(&c, &v, n == 4 ? "VRAM FULL" : NULL, "100%", m ? 120 : -1);
             for (int i = 0; i < 3; i++) for (int x = 0; x < 160; x++) for (int y = 37; y < 43; y++) low_ink += g15r_getPixel(k[i], x, y) != 0;
         }
-        g15r_clearScreen(&a, G15_COLOR_WHITE); face_cat(&a, 50, 51, 4.2); g15r_clearScreen(&b, G15_COLOR_WHITE); face_cat(&b, 50, 72, 3.1);
-        for (int x = 100; x < 160; x++) for (int y = 30; y < 37; y++) told[0] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
+        gauge_t g[6] = {{"CPU", "", 50, 95, "CPU HOT"}, {"LOAD", "%", 20, 101, ""}, {"RAM", "%", 30, 92, "RAM FULL"}, {"GPU", "", 50, 105, "GPU HOT"}, {"LOAD", "%", 40, 101, ""}, {"VRAM", "%", 50, 95, "VRAM FULL"}};
+        g15r_clearScreen(&a, G15_COLOR_WHITE); face_wheels(&a, g); g[2].v = 97; g15r_clearScreen(&b, G15_COLOR_WHITE); face_wheels(&b, g);
+        for (int x = 80; x < 120; x++) for (int y = 29; y < 37; y++) told[0] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
+        CHECK(worst(g, 50) == 2 && (g[0].v = 96, worst(g, 99) == 0) && (g[0].v = 50, g[2].v = 30, worst(g, 92) == 6) && worst(g, 91) == -1, "the worst fault comes first, the drive last");
         g15r_clearScreen(&a, G15_COLOR_WHITE); face_hamster(&a, 50, 2, 16, 51); g15r_clearScreen(&b, G15_COLOR_WHITE); face_hamster(&b, 50, 7, 16, 72);
         for (int x = 82; x < 118; x++) for (int y = 13; y < 28; y++) told[1] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
         status_t w = s; w.waiting = 7;
-        g15r_clearScreen(&a, G15_COLOR_WHITE); face_dog(&a, &s); g15r_clearScreen(&b, G15_COLOR_WHITE); face_dog(&b, &w);
+        g15r_clearScreen(&a, G15_COLOR_WHITE); face_dog(&a, &s, NULL, "", 120); g15r_clearScreen(&b, G15_COLOR_WHITE); face_dog(&b, &w, "CPU HOT", "97", 120);
         for (int x = 90; x < 160; x++) for (int y = 30; y < 37; y++) told[2] += !g15r_getPixel(&a, x, y) != !g15r_getPixel(&b, x, y);
-        CHECK(told[0] > 5 && told[1] > 5 && told[2] > 0 && !low_ink, "animals tell temperature, memory and who waits (%d, %d, %d), nothing hidden (%d)", told[0], told[1], told[2], low_ink);
+        CHECK(told[0] > 5 && told[1] > 5 && told[2] > 0 && !low_ink, "animals tell usage, memory and faults (%d, %d, %d), nothing hidden (%d)", told[0], told[1], told[2], low_ink);
     }
     struct tm early = {.tm_hour = 2, .tm_min = 17, .tm_mday = 30, .tm_mon = 11, .tm_year = 126, .tm_wday = 3}; int below = 0, scale = 0;
     g15r_clearScreen(&c, G15_COLOR_WHITE); face_airbus_clock(&c, &early);

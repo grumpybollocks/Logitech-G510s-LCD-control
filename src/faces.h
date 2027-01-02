@@ -399,14 +399,20 @@ static void solid(g15canvas *c, int x, int y, int w, int h) {
 }
 
 typedef struct { const char *name, *unit; double v, limit; const char *fault; } gauge_t;
+/* the first gauge over its limit (the first is the worst), 6 = only the system drive is full, -1 = all well */
+static int worst(const gauge_t g[6], double disk) {
+    for (int i = 0; i < 6; i++) if (g[i].v >= g[i].limit) return i;
+    return disk >= 92 ? 6 : -1;
+}
+
 static void draw_home_with(g15canvas *c, const struct tm *t, const gauge_t g[6], double disk) {
     char s[24];
     const int d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {1, 14, 32, 45};
     for (int i = 0; i < 4; i++) big_digit(c, d[i], xs[i], 0, 11, 18, 3);
     block(c, 27, 5, 2, 2); block(c, 27, 11, 2, 2);
     strftime(s, sizeof(s), "%a %d %b", t); words(c, s, G15_TEXT_SMALL, 29, 21, 1);
-    const char *say = disk >= 92 ? "DISK FULL" : NULL;
-    for (int i = 5; i >= 0; i--) if (g[i].v >= g[i].limit) say = g[i].fault;                   /* the first of them is the worst */
+    const int w = worst(g, disk);
+    const char *say = w < 0 ? NULL : w == 6 ? "DISK FULL" : g[w].fault;
     words(c, say ? say : "all well", G15_TEXT_SMALL, 29, 30, 1);
     if (say) solid(c, 0, 28, 58, 9);
     for (int i = 0; i < 6; i++) {
@@ -420,18 +426,27 @@ static void draw_home_with(g15canvas *c, const struct tm *t, const gauge_t g[6],
     }
 }
 
-static void draw_home(g15canvas *c) {
-    time_t now = time(NULL);
+static const gauge_t *gauges_now(void) {     /* read at most once a second: home, wheels and dog share it */
+    static gauge_t g[6];
+    static time_t at;
+    if (time(NULL) == at) return g;
+    at = time(NULL);
     long ram, ram_total; unsigned long long vram, vram_total;
     get_ram_kb(&ram, &ram_total); get_vram_bytes(&vram, &vram_total);
     int gt = gpu_temp_c(1); if (gt < 0) gt = gpu_temp_c(0);
-    const gauge_t g[6] = {
+    const gauge_t now[6] = {
         {"CPU", "\xB0", get_cpu_temp_c(), 95, "CPU HOT"}, {"LOAD", "%", g_cpu_pct, 101, ""}, {"RAM", "%", ram_total > 0 ? 100.0 * ram / ram_total : -1, 92, "RAM FULL"},
         {"GPU", "\xB0", gt, 105, "GPU HOT"}, {"LOAD", "%", get_gpu_percent(), 101, ""}, {"VRAM", "%", vram_total > 0 ? 100.0 * vram / vram_total : -1, 95, "VRAM FULL"}};
-    draw_home_with(c, localtime(&now), g, get_disk_percent("/"));
+    memcpy(g, now, sizeof(g));
+    return g;
 }
 
-/* ---- animals: L4 cat, hamster, guard dog; L3 snail ----
+static void draw_home(g15canvas *c) {
+    time_t now = time(NULL);
+    draw_home_with(c, localtime(&now), gauges_now(), get_disk_percent("/"));
+}
+
+/* ---- animals: L4 wheels, hamster, guard dog; L3 snail ----
    Shapes are filled by the middle of each dot; on = 0 cuts a black part out of a figure. */
 static void ellipse(g15canvas *c, double cx, double cy, double a, double b, double turn, int on) {
     double r = a > b ? a : b, co = cos(turn), si = sin(turn);
@@ -479,9 +494,6 @@ static double step(phase_t *p, double t, double v) {
     p->at += (dt < 0 ? 0 : dt > 0.2 ? 0.2 : dt) * v; p->last = t;
     return p->at;
 }
-static void ground(g15canvas *c, double r) {
-    for (int i = 0; i < 14; i++) block(c, (int)lround(fmod(fmod(i * 23 - r, 184) + 184, 184)) - 12, 36, i % 3 ? 4 : 9, 1);
-}
 /* a percent in tall figures at the right edge, its top at y; below 0: "--" */
 static void percent(g15canvas *c, double v, int y) {
     if (v < 0) { words(c, "--", G15_TEXT_LARGE, 158, y + 2, 2); return; }
@@ -502,40 +514,33 @@ static void sweat(g15canvas *c, double x, double y, double t) {       /* two dro
     }
 }
 
-static void cat_head(g15canvas *c, double x, double y) {
-    ellipse(c, x, y, 5, 5, 0, 1);
-    POLY(c, x - 5, y - 1, x - 4, y - 9, x, y - 4, x + 4, y - 9, x + 4.5, y);
+/* one small wheel with its hamster; v 0..100, below 0 unknown */
+static void wheel(g15canvas *c, int x, const char *name, double v, phase_t *p, double t) {
+    const double y = 12, k = v < 0 ? 0 : v > 100 ? 1 : v / 100, r = step(p, t, k < 0.06 ? 0 : 2 + k * 15);
+    for (double a = 0; a < 2 * M_PI; a += 0.03) px(c, (int)floor(x + cos(a) * 11.5), (int)floor(y + sin(a) * 11.5), 1);
+    for (int i = 0; i < 8; i++) { double a = i * M_PI / 4 - r * 0.45; LINE(c, 1, x + cos(a) * 9.5, y + sin(a) * 9.5, x + cos(a) * 11, y + sin(a) * 11); }
+    const int awake = k >= 0.06;
+    const double b = awake ? fabs(sin(r * 1.3)) * 1.5 * k : 0, by = (awake ? 15 : 18) - b;
+    ellipse(c, x - 1, by, 5.5, 3.6, 0, 1); ellipse(c, x + 4, by - (awake ? 2.5 : 0), 3.4, 3.2, 0, 1);
+    ellipse(c, x + 3, by - (awake ? 5.5 : 3), 1.3, 1.3, 0, 1);
+    if (awake) {
+        px(c, x + 5, (int)lround(by) - 3, 0);
+        for (int i = 0; i < 2; i++) { double a = sin(r * 1.3 + i * M_PI) * 3; LINE(c, 1, x - 4 + i * 6, by + 2, x - 4 + i * 6 + a, 21.5 - fabs(a) * 0.4); }
+    } else if (fmod(t, 2) < 1.2) words(c, "z", G15_TEXT_SMALL, x + 4, 5, 0);
+    char s[8];
+    if (v < 0) snprintf(s, sizeof(s), "--"); else snprintf(s, sizeof(s), "%d%%", (int)lround(fmin(v, 100)));
+    words(c, name, G15_TEXT_SMALL, x, 24, 1);
+    words(c, s, G15_TEXT_MED, x, 30, 1);
 }
-static void face_cat(g15canvas *c, double load, int temp, double ghz) {   /* load 0..100; below 0 = unknown, ghz 0 = unknown */
-    static phase_t p;
-    double v = load < 0 ? 0 : load > 100 ? 1 : load / 100, t = clock_s(), run = step(&p, t, v < 0.15 ? 0 : 3 + v * 19), x = 46;
-    if (v < 0.06) {
-        ellipse(c, x, 30, 13, 6, 0, 1); cat_head(c, x + 11, 30); ellipse(c, x + 13, 31, 1.6, 0.7, 0, 0);
-        LINE(c, 1, x - 12, 32, x - 19, 35, x - 4, 35); zz(c, (int)x + 21, 20, t);
-        dream(c, (int)x + 6, 21, 27, 10); ellipse(c, 25, 10, 5.5, 3, 0, 1); POLY(c, 29, 10, 35, 6, 35, 14); ellipse(c, 23, 9, 0.8, 0.8, 0, 0);   /* of a fish */
-    } else if (v < 0.15) {
-        ellipse(c, x, 28, 7, 7.5, 0, 1); rounded(c, x + 1, 17, 7, 18, 3); cat_head(c, x + 6, 14);
-        ellipse(c, x + 8, 13, 0.9, 0.9, 0, fmod(t, 3) < 0.15);
-        LINE(c, 1, x - 5, 33, x - 13, 34, x - 17, 30 + sin(t * 2) * 2.5);
-    } else {
-        double y = 22 - fabs(sin(run)) * 2 * v;
-        ellipse(c, x, y, 13, 4.6, -0.06, 1); cat_head(c, x + 15, y - 5); ellipse(c, x + 17, y - 6, 0.9, 0.9, 0, 0);
-        LINE(c, 1, x - 11, y - 1, x - 18, y - 5 - sin(run) * 3, x - 22, y - 10 + sin(run) * 3);
-        static const double leg[4][2] = {{-9, 0}, {-6, 0.7}, {8, M_PI}, {11, M_PI + 0.7}};
-        for (int i = 0; i < 4; i++) {
-            double d = leg[i][0], q = leg[i][1], a = sin(run + q) * (0.5 + v * 0.7);
-            LINE(c, 1, x + d, y + 2, x + d + sin(a) * 6, y + 7, x + d + sin(a) * 11 - (cos(run + q) > 0 ? 3 * v : 0), y + 12 - fmax(0, cos(run + q)) * 3);
-        }
-        if (v > 0.8) for (int i = 0; i < 3; i++) block(c, 6 + i * 3 - (int)fmod(run * 3 + i * 7, 9), 14 + i * 6, 9, 1);
+static void face_wheels(g15canvas *c, const gauge_t g[6]) {   /* the faster the hamster, the fuller the thing it stands for */
+    static phase_t p[4];
+    static const int from[4] = {1, 4, 2, 5};
+    static const char *name[4] = {"CPU", "GPU", "RAM", "VRAM"};
+    const double t = clock_s();
+    for (int i = 0; i < 4; i++) {
+        wheel(c, 20 + i * 40, name[i], g[from[i]].v, &p[i], t);
+        if (g[from[i]].v >= 92) solid(c, 3 + i * 40, 29, 34, 8);               /* nearly all of it in use: look */
     }
-    const int hot = temp >= 85;
-    if (hot) sweat(c, v < 0.06 ? x + 11 : v < 0.15 ? x + 6 : x + 15, v < 0.06 ? 28 : v < 0.15 ? 12 : 16, t);
-    ground(c, run * 3.2);
-    words(c, hot ? "TOO HOT!" : v < 0.06 ? "ASLEEP" : v < 0.15 ? (fmod(t, 9) < 1.2 ? "MRRP?" : "AWAKE") : v < 0.45 ? "WALKS" : v < 0.8 ? "RUNS" : "TURBO CAT", G15_TEXT_MED, 158, 4, 2);
-    percent(c, load, 16);
-    char s[24] = "";
-    if (temp >= 0) snprintf(s, sizeof(s), ghz > 0 ? "%d\xB0 %.1fGHZ" : "%d\xB0", temp, ghz);
-    words(c, s, G15_TEXT_SMALL, 158, 30, 2);
 }
 
 static void face_hamster(g15canvas *c, double load, double gb, double all, int temp) {     /* card memory used and all, GB; all 0 = unknown */
@@ -649,9 +654,10 @@ static void ago(char *out, size_t len, long sec) {
     else if (sec < 3600) snprintf(out, len, "%ld MIN AGO", sec / 60);
     else snprintf(out, len, "%ld HR AGO", sec / 3600 > 99 ? 99 : sec / 3600);
 }
-static void face_dog(g15canvas *c, const status_t *s) {
+/* fault: what is wrong with the PC (NULL = nothing), value: its number, free_gb: room left on the system drive */
+static void face_dog(g15canvas *c, const status_t *s, const char *fault, const char *value, long free_gb) {
     const long now = (long)time(NULL);
-    int mood = dog_mood(s, now);
+    int mood = fault ? DOG_BARKS : dog_mood(s, now);
     double t = clock_s();
     int open = mood == DOG_BARKS && fmod(t, 0.7) < 0.35;
     double hop = mood == DOG_DONE ? fabs(sin(t * 7)) * 4 : 0;
@@ -678,8 +684,8 @@ static void face_dog(g15canvas *c, const status_t *s) {
     block(c, 2, 36, 68, 1);
     char n[40];
     snprintf(n, sizeof(n), "%ld CHAT%s", s->working > 999 ? 999 : s->working, s->working == 1 ? "" : "S");
-    const char *say = mood == DOG_NO_DATA ? "NO DATA" : mood == DOG_SLEEPS ? "ALL QUIET" : mood == DOG_BARKS ? "COME HERE!" : mood == DOG_DONE ? "JOB DONE" : n;
-    const char *more = mood == DOG_BARKS ? s->waiting_name : mood == DOG_DONE ? s->done_name : mood == DOG_WORKS ? "BUSY" : mood == DOG_SLEEPS && s->next_at > (long)time(NULL) ? s->next_name : "";   /* the small font draws m and W like H */
+    const char *say = fault ? "GRRR!" : mood == DOG_NO_DATA ? "ON GUARD" : mood == DOG_SLEEPS ? "ALL QUIET" : mood == DOG_BARKS ? "COME HERE!" : mood == DOG_DONE ? "JOB DONE" : n;
+    const char *more = fault ? fault : mood == DOG_BARKS ? s->waiting_name : mood == DOG_DONE ? s->done_name : mood == DOG_WORKS ? "BUSY" : mood == DOG_SLEEPS && s->next_at > (long)time(NULL) ? s->next_name : "";   /* the small font draws m and W like H */
     words(c, say, G15_TEXT_MED, mood == DOG_BARKS ? 118 : 158, 4, mood == DOG_BARKS ? 1 : 2);
     if (mood == DOG_BARKS && fmod(t, 0.7) < 0.45) solid(c, 78, 1, 81, 13);
     words(c, more, G15_TEXT_MED, 158, 19, 2);
@@ -687,11 +693,12 @@ static void face_dog(g15canvas *c, const status_t *s) {
     char extra[32] = "";
     struct tm tm;
     time_t next = s->next_at;
-    if (mood == DOG_NO_DATA) snprintf(extra, sizeof(extra), "NO STATUS FILE");
+    if (fault) snprintf(extra, sizeof(extra), "%s", value);
     else if (mood == DOG_BARKS) snprintf(extra, sizeof(extra), "%ld FOR YOU", s->waiting > 999 ? 999 : s->waiting);
     else if (mood == DOG_DONE) ago(extra, sizeof(extra), now - s->done_at);
     else if (mood == DOG_WORKS && s->done_at && now >= s->done_at) { char a[16]; ago(a, sizeof(a), now - s->done_at); snprintf(extra, sizeof(extra), "DONE %s", a); }
     else if (next > now && localtime_r(&next, &tm)) strftime(extra, sizeof(extra), "NEXT %H:%M", &tm);
+    else if (free_gb >= 0) snprintf(extra, sizeof(extra), "%ldG FREE", free_gb);          /* nothing else to tell: room on the drive */
     words(c, extra, G15_TEXT_SMALL, 158, 30, 2);
 }
 
@@ -734,6 +741,17 @@ static void hamster_now(g15canvas *c) {
     face_hamster(c, get_gpu_percent(), used / 1073741824.0, total / 1073741824.0, t);
 }
 
+static void dog_now(g15canvas *c) {
+    const gauge_t *g = gauges_now();
+    const int w = worst(g, get_disk_percent("/"));
+    struct statvfs v;
+    const long free_gb = statvfs("/", &v) ? -1 : (long)(v.f_bavail * (double)v.f_frsize / 1073741824.0);
+    char value[24] = "";
+    if (w == 6) snprintf(value, sizeof(value), "%ldG FREE", free_gb);
+    else if (w >= 0) snprintf(value, sizeof(value), "%d%s", (int)lround(g[w].v), g[w].unit);
+    face_dog(c, status_now(), w < 0 ? NULL : w == 6 ? "DISK FULL" : g[w].fault, value, free_gb);
+}
+
 static void draw_face(g15canvas *c, int screen, int face) {
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
@@ -752,9 +770,9 @@ static void draw_face(g15canvas *c, int screen, int face) {
         case 42: face_graph(c, "CPU", g_hist_cpu, get_cpu_temp_c()); break;
         case 43: { int t = gpu_temp_c(1); face_graph(c, "GPU", g_hist_gpu, t < 0 ? gpu_temp_c(0) : t); break; }
         case 44: face_cockpit(c); break;
-        case 45: face_cat(c, g_cpu_pct, get_cpu_temp_c(), get_cpu_ghz()); break;
+        case 45: face_wheels(c, gauges_now()); break;
         case 46: hamster_now(c); break;
-        case 47: face_dog(c, status_now()); break;
+        case 47: dog_now(c); break;
         case 51: face_song(c); break;
         case 52: face_tape(c); break;
     }

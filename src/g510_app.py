@@ -365,7 +365,7 @@ FACE_NAMES = {
     "L1": ["Home", "Stats", "Clock"],
     "L2": ["Mirrored equalizer", "Two needles", "Three needles", "Tape deck", "Loudspeakers", "Falling peaks"],
     "L3": ["Big clock", "Watch", "Airbus clock", "Snail: next up"],
-    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit", "Cat: processor", "Hamster: graphics card", "Guard dog: chats"],
+    "L4": ["Heat dials", "CPU graph", "GPU graph", "Airbus cockpit", "Wheels: usage", "Hamster: graphics card", "Guard dog: PC and chats"],
     "L5": ["Song in large", "Cassette"],
 }
 
