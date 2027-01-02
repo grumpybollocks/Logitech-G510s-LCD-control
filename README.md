@@ -89,9 +89,9 @@ of the same key moves along the row below, then starts again.
 | Heat dials | CPU and GPU temperature on two needle instruments. |
 | CPU / GPU graph | Load over the last 2.5 minutes, with load and temperature now. |
 | Airbus cockpit | Altimeters for CPU and GPU temperature, with load bars and arrows for rising or falling; between them both loads, time, RAM, VRAM and system drive. |
-| Hamster wheels | CPU, GPU, RAM and VRAM as four small wheels: the fuller it is, the faster its hamster runs; the number turns solid from 92 %. |
-| Hamster | Its wheel turns with the graphics card's load; load, temperature and memory used beside it. The 16 seeds are the card's memory, the eaten ones are in use. Dreams of seeds, stuffs its cheeks when memory is nearly full, sweats when hot (80°). |
-| Guard dog | Guards the PC: growls when something is hot or full and says what. Otherwise barks when a chat waits for you, brings a bone when a job is done, sits while chats work, else sleeps; says the room left on the system drive when there is no other news. |
+| Hamster wheels | CPU, GPU, RAM and VRAM as four small wheels: the fuller it is, the faster its hamster runs; the number turns solid at the limits of the home screen (RAM 92 %, VRAM 95 %). |
+| Hamster | Its wheel turns with the graphics card's load; load, temperature and memory used beside it. The 16 seeds are the card's memory, the eaten ones are in use. Dreams of seeds, stuffs its cheeks when memory is nearly full, sweats when hot (105°, as on the home screen). |
+| Guard dog | Guards the PC: growls when something is hot or full and says what, taking turns with a chat that waits. Otherwise barks when a chat waits for you, brings a bone when a job is done, sits while chats work, else sleeps; says the room left on the system drive when there is no other news. |
 | Song in large | Title, artist and how far the song is. |
 | Cassette | Title and artist; the tape moves from reel to reel with the song. |
 | Your own screen | What you built on the app's **LCD Screens** page. |

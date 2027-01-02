@@ -405,6 +405,8 @@ static int worst(const gauge_t g[6], double disk) {
     return disk >= 92 ? 6 : -1;
 }
 
+static const char *fault_words(const gauge_t g[6], int w) { return w < 0 ? NULL : w == 6 ? "DISK FULL" : g[w].fault; }
+
 static void draw_home_with(g15canvas *c, const struct tm *t, const gauge_t g[6], double disk) {
     char s[24];
     const int d[4] = {t->tm_hour / 10, t->tm_hour % 10, t->tm_min / 10, t->tm_min % 10}, xs[4] = {1, 14, 32, 45};
@@ -412,7 +414,7 @@ static void draw_home_with(g15canvas *c, const struct tm *t, const gauge_t g[6],
     block(c, 27, 5, 2, 2); block(c, 27, 11, 2, 2);
     strftime(s, sizeof(s), "%a %d %b", t); words(c, s, G15_TEXT_SMALL, 29, 21, 1);
     const int w = worst(g, disk);
-    const char *say = w < 0 ? NULL : w == 6 ? "DISK FULL" : g[w].fault;
+    const char *say = fault_words(g, w);
     words(c, say ? say : "all well", G15_TEXT_SMALL, 29, 30, 1);
     if (say) solid(c, 0, 28, 58, 9);
     for (int i = 0; i < 6; i++) {
@@ -539,7 +541,7 @@ static void face_wheels(g15canvas *c, const gauge_t g[6]) {   /* the faster the 
     const double t = clock_s();
     for (int i = 0; i < 4; i++) {
         wheel(c, 20 + i * 40, name[i], g[from[i]].v, &p[i], t);
-        if (g[from[i]].v >= 92) solid(c, 3 + i * 40, 29, 34, 8);               /* nearly all of it in use: look */
+        if (g[from[i]].v >= g[from[i]].limit) solid(c, 3 + i * 40, 29, 34, 8);   /* the same limits as home */
     }
 }
 
@@ -574,7 +576,7 @@ static void face_hamster(g15canvas *c, double load, double gb, double all, int t
         int sx = 80 + i % 8 * 10, sy = 29 + (i >> 3) * 5;
         if (i >= eaten) ellipse(c, sx, sy, 2.5, 1.7, -0.6, 1); else px(c, sx, sy, 1);
     }
-    const int hot = temp >= 80;
+    const int hot = temp >= 105;                                            /* the hot spot of the card, as at home */
     if (hot) sweat(c, hx, hy - 3, t);
     words(c, hot ? "SO HOT!" : used >= 0.9 ? "STUFFED!" : v < 0.06 ? "ASLEEP" : v > 0.8 ? "ZOOOOM!" : "GRAPHICS", G15_TEXT_MED, 158, 4, 2);
     percent(c, load, 13);
@@ -741,15 +743,18 @@ static void hamster_now(g15canvas *c) {
     face_hamster(c, get_gpu_percent(), used / 1073741824.0, total / 1073741824.0, t);
 }
 
+/* a fault and a waiting chat take turns, 4 s each: a full drive can last for days and must not silence the chats */
+static int dog_growls(const status_t *s, long now) { return !(s->waiting > 0 && now / 4 % 2); }
 static void dog_now(g15canvas *c) {
     const gauge_t *g = gauges_now();
-    const int w = worst(g, get_disk_percent("/"));
+    const status_t *s = status_now();
+    const int found = worst(g, get_disk_percent("/")), w = dog_growls(s, (long)time(NULL)) ? found : -1;
     struct statvfs v;
     const long free_gb = statvfs("/", &v) ? -1 : (long)(v.f_bavail * (double)v.f_frsize / 1073741824.0);
     char value[24] = "";
     if (w == 6) snprintf(value, sizeof(value), "%ldG FREE", free_gb);
     else if (w >= 0) snprintf(value, sizeof(value), "%d%s", (int)lround(g[w].v), g[w].unit);
-    face_dog(c, status_now(), w < 0 ? NULL : w == 6 ? "DISK FULL" : g[w].fault, value, free_gb);
+    face_dog(c, s, fault_words(g, w), value, free_gb);
 }
 
 static void draw_face(g15canvas *c, int screen, int face) {
